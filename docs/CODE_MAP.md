@@ -278,6 +278,7 @@ This map shows which source files belong to each Nuxt page route. `docs/API_MAP.
 - Related frontend files:
   - `app/components/ActivityHistoryButton.vue`
   - `app/components/ArchivedPayslipsPanel.vue`
+  - `app/components/BackupHistoryDialog.vue`
   - `app/components/BillingDraftModal.vue`
   - `app/components/BillingWorkspace.vue`
   - `app/components/ClientBillingSetupModal.vue`
@@ -341,6 +342,7 @@ This map shows which source files belong to each Nuxt page route. `docs/API_MAP.
   - `app/pages/rates/site/index.vue`
   - `app/pages/settings/index.vue`
   - `app/utils/activityPresentation.ts`
+  - `app/utils/backupHistory.ts`
   - `app/utils/bodyScrollLock.ts`
   - `app/utils/employee.ts`
   - `app/utils/philippineAddress.ts`
@@ -1720,9 +1722,12 @@ This map shows which source files belong to each Nuxt page route. `docs/API_MAP.
 - Page: `app/pages/settings/index.vue`
 - Global styles: `assets/css/base.css`, `assets/css/theme.css`, `assets/css/components.css`, `assets/css/auth.css`, `assets/css/dashboard.css`, `assets/css/payroll-processing.css`, `assets/css/interactions.css`
 - Related frontend files:
+  - `app/components/BackupHistoryDialog.vue`
   - `app/components/ListProgress.vue`
   - `app/composables/useAppTheme.ts`
   - `app/composables/useProgressiveList.ts`
+  - `app/utils/backupHistory.ts`
+  - `app/utils/bodyScrollLock.ts`
   - `components/modals/editprofile.vue`
   - `components/WorkspaceLoading.vue`
   - `shared/utils/requestError.ts`

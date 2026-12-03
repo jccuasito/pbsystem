@@ -3,6 +3,8 @@ import { useProgressiveGroups } from '~~/app/composables/useProgressiveList'
 import ListProgress from '~~/app/components/ListProgress.vue'
 import { requestErrorMessage } from '~~/shared/utils/requestError'
 
+import BackupHistoryDialog from '~/components/BackupHistoryDialog.vue'
+import { sortBackups, formatBackupDate as formatDate, formatBackupSize as formatSize, backupLabel, type SavedBackup as Backup } from '~/utils/backupHistory'
 import { useAppTheme } from '~/composables/useAppTheme'
 import { computed, onMounted, ref, watch } from 'vue'
 import EditProfile from '../../../components/modals/editprofile.vue'
@@ -11,7 +13,6 @@ import WorkspaceLoading from '../../../components/WorkspaceLoading.vue'
 type Permission = { canView: boolean; canEdit: boolean }
 type User = { id: number; name: string; email: string; image: string | null; departmentId: number | null; role: string; status: string; access: Record<string, Permission> }
 type Department = { id: number; name: string; status: string }
-type Backup = { name: string; kind: string; createdAt: string; size: number }
 type Section = 'account' | 'users' | 'backups'
 const props=defineProps<{initialSection?:string;initialSectionRequest?:number}>()
 
@@ -40,7 +41,7 @@ const restoreAcknowledged = ref(false)
 const restorePhrase = ref('')
 const showBackups = ref(false)
 
-const backupLimit = ref(3)
+const showBackupHistory = ref(false)
 const showAccessDetails = ref(false)
 const uploadFile = ref<File | null>(null)
 const uploading = ref(false)
@@ -52,7 +53,7 @@ let pendingNoticeSection: 'users'|'backups'|null=null
 function applyRequestedSection(){
   if(!pendingNoticeSection||!access.value?.isAdmin||loading.value)return
   section.value=pendingNoticeSection
-  if(pendingNoticeSection==='backups')showBackups.value=true
+  if(pendingNoticeSection==='backups'){showBackups.value=false;showBackupHistory.value=false}
   else{
     userSearch.value=''
     expandedGroups.value={unassigned:true,...Object.fromEntries(departments.value.map(item=>['department-'+item.id,true]))}
@@ -80,8 +81,9 @@ const departmentGroups = computed(() => {
   ).filter(group => group.name.toLowerCase().includes(query) || group.users.length)
 })
 const adminCount = computed(() => users.value.filter(user => user.role === 'Admin' && user.status === 'Active').length)
-const latestBackup = computed(() => backups.value[0] || null)
-const visibleBackups = computed(() => backups.value.slice(0, backupLimit.value))
+const sortedBackups = computed(() => sortBackups(backups.value))
+const latestBackup = computed(() => sortedBackups.value[0] || null)
+const visibleBackups = computed(() => sortedBackups.value.slice(0, 5))
 const visibleModules = computed(() => (access.value?.modules || []).filter((item: any) => access.value?.access?.[item.key]?.canView))
 const editableModuleCount = computed(() => visibleModules.value.filter((item: any) => access.value?.access?.[item.key]?.canEdit).length)
 watch(userSearch, () => { expandedGroups.value = {} }, {flush:'sync'})
@@ -94,10 +96,7 @@ function selectUser(user: User) { selectedUserId.value = user.id; draft.value = 
 function closeUser() { selectedUserId.value = null; draft.value = null; error.value = '' }
 function initials(name: string) { return name.split(/\s+/).slice(0, 2).map(part => part[0] || '').join('').toUpperCase() }
 function photoUsers(groupUsers: User[]) { return groupUsers.filter(user => Boolean(user.image)).slice(0, 3) }
-function formatDate(value: string) { return new Date(value).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Singapore' }) }
-function formatSize(value: number) { return value < 1024 * 1024 ? `${Math.max(1, Math.round(value / 1024))} KB` : `${(value / (1024 * 1024)).toFixed(1)} MB` }
-function backupLabel(kind: string) { return kind === 'daily' ? 'Automatic' : kind === 'manual' ? 'Created manually' : kind === 'before-restore' ? 'Safety copy' : 'Uploaded' }
-function chooseSection(next: Section) { section.value = next; error.value = ''; success.value = '' }
+function chooseSection(next: Section) { if(section.value !== next){showBackups.value=false;showBackupHistory.value=false}; section.value = next; error.value = ''; success.value = '' }
 function isGroupExpanded(key: string) { return expandedGroups.value[key] ?? Boolean(userSearch.value.trim()) }
 function toggleGroup(key: string) { expandedGroups.value = { ...expandedGroups.value, [key]: !isGroupExpanded(key) } }
 function closeAddDepartment() { if (!busy.value) { showAddDepartment.value = false; newDepartmentName.value = ''; error.value = '' } }
@@ -209,7 +208,8 @@ async function createBackup() {
 }
 
 function downloadBackup(name: string) { window.location.href = `/api/settings/backups/download?name=${encodeURIComponent(name)}` }
-function toggleBackups() { showBackups.value = !showBackups.value; backupLimit.value = 3 }
+function toggleBackups() { showBackups.value = !showBackups.value }
+function restoreFromHistory(backup: Backup) { showBackupHistory.value = false; askRestore(backup) }
 function closeRestore() { restoreCandidate.value = null; restoreAcknowledged.value = false; restorePhrase.value = '' }
 function askRestore(backup: Backup) { restoreCandidate.value = backup; restoreAcknowledged.value = false; restorePhrase.value = ''; error.value = ''; success.value = '' }
 
@@ -305,22 +305,24 @@ const {rowsFor,progressFor,loadMoreGroup}=useProgressiveGroups({resetKey:()=>use
           <div class="setting-row"><div><strong>Automatic backup</strong><small>Runs at 12:00 AM (Asia/Singapore) while the server and database are running.</small></div><span class="mini-status" :class="{ inactive: !automatic }">{{ automatic ? 'On' : 'Off' }}</span></div>
           <div class="setting-row"><div><strong>Latest saved copy</strong><small>{{ latestBackup ? `${backupLabel(latestBackup.kind)} · ${formatSize(latestBackup.size)}` : 'No backup yet' }}</small></div><div class="setting-row-action"><strong>{{ latestBackup ? formatDate(latestBackup.createdAt) : '—' }}</strong><button v-if="latestBackup" class="button secondary" type="button" @click="downloadBackup(latestBackup.name)">Download</button></div></div>
         </article>
+        <article class="panel settings-list backup-upload-list">
+          <div class="list-title"><div><h3>Upload backup</h3><p>Add a backup file previously downloaded from this system.</p></div><button class="button secondary" type="button" :aria-expanded="uploading" aria-controls="backup-upload-area" @click="uploading = !uploading">{{ uploading ? 'Hide upload' : 'Upload backup' }}</button></div>
+          <div v-if="uploading" id="backup-upload-area" class="upload-area"><p>Add the file to your saved copies, then choose Restore only when needed.</p><label>Choose saved backup file<input type="file" accept=".sql" @change="uploadFile = ($event.target as HTMLInputElement).files?.[0] || null" /></label><button class="button secondary" type="button" :disabled="busy || !uploadFile" @click="importBackup">Add backup</button></div>
+        </article>
         <article class="panel settings-list backup-history-list">
-          <div class="list-title"><div><h3>Saved copies</h3><p>Older backups stay hidden until you choose to view them.</p></div><span class="member-count">{{ backups.length }} saved</span></div>
+          <div class="list-title"><div><h3>Saved copies</h3><p>{{ backups.length }} saved. View the five latest copies or browse the full history.</p></div><button v-if="backups.length" class="button secondary history-toggle" type="button" :aria-expanded="showBackups" aria-controls="saved-backup-preview" @click="toggleBackups">{{ showBackups ? 'Hide saved backups' : 'View saved backups' }}</button></div>
           <div v-if="!backups.length" class="empty">No saved backups yet.</div>
-          <template v-else>
-            <button class="button secondary history-toggle" type="button" :aria-expanded="showBackups" @click="toggleBackups">{{ showBackups ? 'Hide saved backups' : `View saved backups (${backups.length})` }}</button>
-            <div v-if="showBackups" class="backup-table-wrap"><table><thead><tr><th>Date saved</th><th>Backup type</th><th>Size</th><th>Actions</th></tr></thead><tbody><tr v-for="backup in visibleBackups" :key="backup.name"><td><strong>{{ formatDate(backup.createdAt) }}</strong></td><td>{{ backupLabel(backup.kind) }}</td><td>{{ formatSize(backup.size) }}</td><td><div class="row-actions"><button class="button secondary" type="button" @click="downloadBackup(backup.name)">Download</button><button class="button text-button" type="button" @click="askRestore(backup)">Restore</button></div></td></tr></tbody></table></div>
-            <ListProgress v-if="showBackups" :shown="visibleBackups.length" :total="backups.length" :has-more="backupLimit < backups.length" unit="backups" :paused="loading || busy || !!restoreCandidate" @load-more="backupLimit += 10" />
-          </template>
-          <button class="upload-link" type="button" :aria-expanded="uploading" @click="uploading = !uploading">{{ uploading ? 'Hide upload' : 'Upload a downloaded backup' }}</button>
-          <div v-if="uploading" class="upload-area"><p>Have a backup file from this system? Add it here so it appears in your saved copies.</p><label>Choose saved backup file<input type="file" accept=".sql" @change="uploadFile = ($event.target as HTMLInputElement).files?.[0] || null" /></label><button class="button secondary" type="button" :disabled="busy || !uploadFile" @click="importBackup">Add backup</button></div>
+          <div v-if="showBackups" id="saved-backup-preview">
+            <div class="backup-table-wrap"><table><thead><tr><th>Date saved</th><th>Backup type</th><th>Size</th><th>Actions</th></tr></thead><tbody><tr v-for="backup in visibleBackups" :key="backup.name"><td data-label="Date saved"><strong>{{ formatDate(backup.createdAt) }}</strong></td><td data-label="Backup type">{{ backupLabel(backup.kind) }}</td><td data-label="Size">{{ formatSize(backup.size) }}</td><td data-label="Actions"><div class="row-actions"><button class="button secondary" type="button" @click="downloadBackup(backup.name)">Download</button><button class="button text-button" type="button" @click="askRestore(backup)">Restore</button></div></td></tr></tbody></table></div>
+            <div class="backup-preview-footer"><span>Showing {{ visibleBackups.length }} of {{ backups.length }} saved copies</span><button v-if="backups.length > 5" class="button secondary" type="button" @click="showBackupHistory = true">View all history</button></div>
+          </div>
         </article>
       </div>
         </div>
       </div>
     </template>
 
+    <BackupHistoryDialog v-if="showBackupHistory && isAdmin && section === 'backups'" :backups="sortedBackups" @close="showBackupHistory = false" @download="downloadBackup" @restore="restoreFromHistory" />
     <div v-if="restoreCandidate" class="modal-backdrop" role="presentation" @click.self="!busy && closeRestore()"><section class="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="restore-title" aria-describedby="restore-warning"><div class="panel-kicker">RESTORE BACKUP</div><h2 id="restore-title">Restore this saved copy?</h2><p id="restore-warning" class="restore-warning">This will replace the current database with the copy saved on <strong>{{ formatDate(restoreCandidate.createdAt) }}</strong>. Changes made after that time may be lost. A safety backup will be created first.</p><label class="confirm-check"><input v-model="restoreAcknowledged" type="checkbox" /><span>I understand that newer changes may be replaced.</span></label><label class="restore-phrase">Type RESTORE to confirm<input v-model.trim="restorePhrase" type="text" autocomplete="off" spellcheck="false" placeholder="RESTORE" /></label><div class="dialog-actions"><button class="button secondary" type="button" :disabled="busy" @click="closeRestore">Cancel</button><button class="button danger" type="button" :disabled="busy || !restoreAcknowledged || restorePhrase !== 'RESTORE'" @click="restoreBackup">{{ busy ? 'Restoring...' : 'Restore this backup' }}</button></div></section></div>
     <div v-if="showAddDepartment" class="modal-backdrop" role="presentation" @click.self="closeAddDepartment"><form class="confirm-dialog department-form-dialog" role="dialog" aria-modal="true" aria-labelledby="department-form-title" @submit.prevent="createDepartment"><div class="panel-kicker">DEPARTMENT MANAGEMENT</div><h2 id="department-form-title">Add department</h2><p>It will appear in account department choices once saved.</p><div v-if="error" class="notice error" role="alert">{{ error }}</div><label for="new-department" class="department-form-label">Department name</label><input id="new-department" v-model="newDepartmentName" maxlength="100" placeholder="e.g. Operations Department" autocomplete="off" autofocus /><div class="dialog-actions department-dialog-actions"><button class="button secondary" type="button" :disabled="busy" @click="closeAddDepartment">Cancel</button><button class="button primary" type="submit" :disabled="busy || !newDepartmentName.trim()">{{ busy ? 'Saving...' : 'Add department' }}</button></div></form></div>
     <EditProfile v-model="showEditProfile" :user="account" :dark="isDark" @saved="onProfileSaved" />
@@ -409,4 +411,7 @@ const {rowsFor,progressFor,loadMoreGroup}=useProgressiveGroups({resetKey:()=>use
 .avatar,.member-avatar{overflow:hidden;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
 .avatar img,.member-avatar img{display:block;width:100%;height:100%;min-width:0;min-height:0;object-fit:cover;object-position:center;border-radius:inherit}
 .department-user-previews{display:flex;align-items:center;flex:none;margin-left:auto;padding-right:5px}.department-user-previews img{width:30px;height:30px;border:2px solid var(--surface);border-radius:50%;object-fit:cover;background:var(--theme-soft,#e9f0ff)}.department-user-previews img+img{margin-left:-8px}.department-user-previews+.directory-chevron{margin-left:0}
+
+.backup-upload-list .upload-area{margin:18px 23px 22px}.backup-history-list .backup-table-wrap{margin-top:18px}.backup-preview-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 23px 20px;color:var(--muted);font-size:.8rem}.backup-history-list .list-title .button,.backup-upload-list .list-title .button{flex:none}
+@media(max-width:560px){.backup-history-list .list-title,.backup-upload-list .list-title{align-items:flex-start;flex-direction:column;gap:12px}.backup-preview-footer{align-items:flex-start;flex-direction:column;padding:0 17px 18px}.backup-upload-list .upload-area{margin:16px 17px}.backup-history-list .backup-table-wrap{margin:16px 17px;overflow:visible}.backup-history-list thead{display:none}.backup-history-list tbody{display:grid;gap:12px}.backup-history-list tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:14px;border:1px solid var(--line);border-radius:12px}.backup-history-list td{padding:0;border:0;min-width:0}.backup-history-list td:first-child{grid-column:1/-1}.backup-history-list td:before{content:attr(data-label);display:block;color:var(--muted);font-size:10px;margin-bottom:5px}.backup-history-list td:last-child{grid-column:1/-1}.backup-history-list td:last-child:before{display:none}}
 </style>
