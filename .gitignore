@@ -23,5 +23,8 @@ logs
 .env.*
 !.env.example
 
+# Machine-specific Codex MCP paths. Memory database and venv live in .data.
+/.codex/config.toml
+
 # Personal uploads belong in private persistent storage, never in source control.
 /public/uploads/
