@@ -6,13 +6,14 @@ import { attendanceStatuses } from '~~/shared/utils/attendanceStatuses'
 import { attendanceControlledFields, attendanceFieldList, attendanceOverrideMap, permittedAttendanceOverrides, previewAttendanceFieldEdit, attendanceTimeConflict, reconcileAttendanceAllocations, type AttendanceControlledField } from '~~/shared/utils/attendanceFieldControls'
 import SystemAlert from '../../components/alertmessage/SystemAlert.vue'
 import DtrImportResultModal from './DtrImportResultModal.vue'
+import SpecialHolidayChoices, { type SpecialHolidayChoice } from './SpecialHolidayChoices.vue'
 import type { DtrImportReviewRow } from '~~/shared/utils/dtrImportReview'
 import { alertMessages, DTR_EMPLOYEE_ALREADY_ADDED, type AlertMessage } from '../../components/alertmessage/messages'
 type Dtr={BatchID:number,AgencyID?:number,AgencyName:string,ClientName:string,SiteName:string,PeriodStart:string,PeriodEnd:string,Status?:string}
 type Row={EmployeeID:number,EmployeeNumber:string|null,EmployeeName:string,DeploymentType:'Regular'|'Reliever',IsPermanentSite?:number|boolean,DefaultShiftCodeID?:number|null,Days:number,PositionName?:string,[key:string]:any}
 type Shift={ShiftCodeID:number,ShiftCode:string,ShiftName:string,ShiftType:'DS'|'NS'|'MS'|'SS'|'Flexible',TimeIn:string,TimeOut:string,RegularHours:number,RegularOTCap:number,WorkdayCount?:number,NDEnabled?:number|boolean,NDStartTime?:string|null,NDEndTime?:string|null}
 type SitePolicy={AttendanceEditableFields?:string[],DayShiftNDEnabled:number|boolean,AutoBreakEnabled:number|boolean,DefaultBreakMinutes:number,RelieverPositionOverrideEnabled:number|boolean,AutoWDOEnabled:number|boolean,SundayWDOOTEnabled:number|boolean}
-type SpecialHolidayOption={HolidayID:number,HolidayName:string,AttendanceDate:string,Enabled:number|boolean}
+type SpecialHolidayOption=SpecialHolidayChoice
 const props=defineProps<{dtr:Dtr}>()
 const emit=defineEmits<{close:[],changed:[]}>()
 const hourFields=[['RegularHours','Regular hours'],['OTHours','Regular OT'],['OTExtHours','OT extension'],['NightDiffHours','Night differential'],['RestDayHours','Rest day hours'],['RestDayOTHours','Rest day OT'],['LegalHolidayHours','Legal holiday hours'],['LegalHolidayOTHours','Legal holiday OT'],['RestDayLegalHolidayHours','Rest day legal holiday'],['RestDayLegalHolidayOTHours','Rest day legal holiday OT'],['SpecialHolidayHours','Special holiday hours'],['SpecialHolidayOTHours','Special holiday OT'],['RestDaySpecialHolidayHours','Rest day special holiday'],['RestDaySpecialHolidayOTHours','Rest day special holiday OT'],['BreakHours','Break hours']] as const
@@ -237,7 +238,7 @@ async function updatePermanentSite(row:Row,event:Event){
     await load()
   }finally{typeSaving.value=null}
 }
-async function openSitePolicy(){error.value='';try{const result=await $fetch<any>('/api/attendance/dtr/'+props.dtr.BatchID+'/site-policy');sitePolicy.value={...defaultSitePolicy(),...(result.policy||{})};siteSpecialHolidays.value=(result.specialHolidays||[]).map((holiday:any)=>({...holiday,HolidayID:Number(holiday.HolidayID),Enabled:Number(holiday.Enabled)===1}));editableFieldDraft.value=attendanceFieldList(sitePolicy.value.AttendanceEditableFields);policyTab.value='policy';policyOpen.value=true}catch(e:any){error.value=requestErrorMessage(e, 'Unable to load the site policy.')}}
+async function openSitePolicy(){error.value='';try{await load();const result=await $fetch<any>('/api/attendance/dtr/'+props.dtr.BatchID+'/site-policy');sitePolicy.value={...defaultSitePolicy(),...(result.policy||{})};siteSpecialHolidays.value=(result.specialHolidays||[]).map((holiday:any)=>({...holiday,HolidayID:Number(holiday.HolidayID),Enabled:Number(holiday.Enabled)===1}));editableFieldDraft.value=attendanceFieldList(sitePolicy.value.AttendanceEditableFields);policyTab.value='policy';policyOpen.value=true}catch(e:any){error.value=requestErrorMessage(e, 'Unable to load the site policy.')}}
 async function saveSitePolicy(){if(policySaving.value)return;policySaving.value=true;error.value='';try{const result=await $fetch<any>('/api/attendance/dtr/'+props.dtr.BatchID+'/site-policy',{method:'PUT',body:{DayShiftNDEnabled:Number(sitePolicy.value.DayShiftNDEnabled)===1,AutoBreakEnabled:Number(sitePolicy.value.AutoBreakEnabled)===1,DefaultBreakMinutes:Number(sitePolicy.value.DefaultBreakMinutes||0),RelieverPositionOverrideEnabled:Number(sitePolicy.value.RelieverPositionOverrideEnabled)===1,AutoWDOEnabled:Number(sitePolicy.value.AutoWDOEnabled)===1,SundayWDOOTEnabled:Number(sitePolicy.value.SundayWDOOTEnabled)===1,SpecialHolidayIDs:siteSpecialHolidays.value.filter(holiday=>Number(holiday.Enabled)===1).map(holiday=>holiday.HolidayID)}});sitePolicy.value={...defaultSitePolicy(),...(result.policy||{})};siteSpecialHolidays.value=(result.specialHolidays||[]).map((holiday:any)=>({...holiday,HolidayID:Number(holiday.HolidayID),Enabled:Number(holiday.Enabled)===1}));policyOpen.value=false;await load();emit('changed')}catch(e:any){error.value=requestErrorMessage(e, 'Unable to save the site policy.')}finally{policySaving.value=false}}
 async function openRelieverSettings(){error.value='';try{const result=await $fetch<any>('/api/attendance/dtr/'+props.dtr.BatchID+'/site-policy');sitePolicy.value={...defaultSitePolicy(),...(result.policy||{})};relieverSettingDraft.value=sitePolicy.value.RelieverPositionOverrideEnabled;relieverSettingsOpen.value=true}catch(e:any){error.value=requestErrorMessage(e, 'Unable to load reliever settings.')}}
 async function saveRelieverSettings(){if(policySaving.value)return;policySaving.value=true;error.value='';try{const result=await $fetch<any>('/api/attendance/dtr/'+props.dtr.BatchID+'/site-policy',{method:'PUT',body:{DayShiftNDEnabled:Number(sitePolicy.value.DayShiftNDEnabled)===1,AutoBreakEnabled:Number(sitePolicy.value.AutoBreakEnabled)===1,DefaultBreakMinutes:Number(sitePolicy.value.DefaultBreakMinutes||0),RelieverPositionOverrideEnabled:Number(relieverSettingDraft.value)===1,AutoWDOEnabled:Number(sitePolicy.value.AutoWDOEnabled)===1,SundayWDOOTEnabled:Number(sitePolicy.value.SundayWDOOTEnabled)===1}});sitePolicy.value={...defaultSitePolicy(),...(result.policy||{})};relieverSettingsOpen.value=false;await load();emit('changed')}catch(e:any){error.value=requestErrorMessage(e, 'Unable to save reliever settings.')}finally{policySaving.value=false}}
@@ -443,13 +444,7 @@ onMounted(load)
         <section class="policy-section">
           <h4>Special Holidays in this cutoff</h4>
           <p class="policy-section-note">Choose which Special Holidays apply to this site. Legal Holidays always follow the Holiday Calendar.</p>
-          <div v-if="siteSpecialHolidays.length" class="special-holiday-list">
-            <label v-for="holiday in siteSpecialHolidays" :key="holiday.HolidayID+'-'+holiday.AttendanceDate" class="special-holiday-option">
-              <input v-model="holiday.Enabled" type="checkbox" :true-value="true" :false-value="false">
-              <span><strong>{{holiday.HolidayName}}</strong><small>{{dayLabel(holiday.AttendanceDate)}} · Special Holiday</small></span>
-            </label>
-          </div>
-          <p v-else class="policy-empty">No active Special Holiday falls within this cutoff.</p>
+          <SpecialHolidayChoices v-model="siteSpecialHolidays" :disabled="policySaving || !editableRoster" />
         </section>
         <section class="policy-section">
           <h4>Time and attendance</h4>

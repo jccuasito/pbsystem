@@ -3,12 +3,15 @@ import { useProgressiveList } from '~~/app/composables/useProgressiveList'
 import ListProgress from '~~/app/components/ListProgress.vue'
 import { requestErrorMessage } from '~~/shared/utils/requestError'
 
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { holidayCoverageLabel } from '~~/shared/utils/holidayCoverage'
 import { useRealtimeRefresh } from '~/composables/useRealtimeRefresh'
 import ModernDateField from '~~/components/ModernDateField.vue'
 import { holidayDisplayDate, holidayWeekday, legalHolidayYears, legalHolidaySources } from '~~/shared/utils/philippineLegalHolidays'
 
 const items = ref<any[]>([])
+const regions = ref<any[]>([])
+const coverageRegions = computed(() => regions.value.filter(region => region.Status === 'Active' || String(region.RegionID) === String(form.value.RegionID)))
 const loading = ref(true)
 const busy = ref(false)
 const error = ref('')
@@ -31,7 +34,7 @@ const years = computed(() => Array.from(new Set([...items.value.map(item => Stri
 const filteredItems = computed(() => {
   const query = appliedSearch.value.trim().toLowerCase()
   return items.value.map(item => ({ ...item, DisplayDate: holidayDisplayDate(item.HolidayDate, item.Recurring, yearFilter.value ? Number(yearFilter.value) : undefined) })).filter((item) => {
-    const matchesSearch = !query || String(item.HolidayName || '').toLowerCase().includes(query)
+    const matchesSearch = !query || [item.HolidayName, item.RegionName, item.CityMunicipality].some(value => String(value || '').toLowerCase().includes(query))
     const matchesType = !typeFilter.value || item.HolidayType === typeFilter.value
     const matchesYear = !yearFilter.value || item.DisplayDate.startsWith(yearFilter.value)
     return matchesSearch && matchesType && matchesYear
@@ -45,7 +48,9 @@ function resetForm(item: any = null) {
     HolidayDate: item?.HolidayDate ? String(item.HolidayDate).slice(0, 10) : '',
     HolidayType: item?.HolidayType || 'Legal',
     Recurring: Number(item?.Recurring) ? '1' : '0',
-    Status: item?.Status || 'Active'
+    Status: item?.Status || 'Active',
+    RegionID: item?.RegionID || '',
+    CityMunicipality: item?.CityMunicipality || ''
   }
   error.value = ''
 }
@@ -63,6 +68,7 @@ async function load(silent = false) {
   try {
     const response: any = await $fetch('/api/attendance/holidays')
     items.value = response.items || []
+    regions.value = response.regions || []
   } catch (cause: any) {
     error.value = requestErrorMessage(cause, 'Unable to load holidays.')
   } finally {
@@ -97,6 +103,7 @@ async function deactivate(item: any) {
 }
 
 onMounted(load)
+watch(() => form.value.HolidayType, type => { if (type === 'Legal') { form.value.RegionID = ''; form.value.CityMunicipality = '' } })
 useRealtimeRefresh(() => load(true), { shouldRefresh: () => !busy.value && !modalOpen.value })
 
 const { visibleItems: displayedItems, progress: listProgress, loadMore: loadMoreItems } = useProgressiveList(filteredItems, { resetKey: () => [appliedSearch.value,typeFilter.value,yearFilter.value] })
@@ -107,7 +114,7 @@ const { visibleItems: displayedItems, progress: listProgress, loadMore: loadMore
     <header class="page-head"><div><p>ATTENDANCE</p><h1>Holiday Manager</h1><span>Manage legal and special holidays used in attendance and payroll.</span></div><button class="primary" @click="add">+ Add holiday</button></header>
 
     <form class="filters" @submit.prevent="appliedSearch = searchText">
-      <label>Search holiday<input v-model="searchText" type="search" placeholder="Search holiday name" /></label>
+      <label>Search holiday<input v-model="searchText" type="search" placeholder="Search holiday or location" /></label>
       <label>Type<select v-model="typeFilter" aria-label="Type"><option value="">All types</option><option>Legal</option><option>Special</option></select></label>
       <label>Year<select v-model="yearFilter" aria-label="Year"><option value="">All years</option><option v-for="year in years" :key="year" :value="year">{{ year }}</option></select></label>
       <button class="secondary" type="submit">Search</button>
@@ -118,7 +125,7 @@ const { visibleItems: displayedItems, progress: listProgress, loadMore: loadMore
     <div class="table-wrap"><table><thead><tr><th>Holiday name</th><th>Date</th><th>Type</th><th>Recurring yearly</th><th>Status</th><th>Actions</th></tr></thead><tbody>
       <tr v-if="loading"><td colspan="6">Loading…</td></tr><tr v-else-if="!filteredItems.length"><td colspan="6">No holidays found.</td></tr>
       <tr v-for="item in displayedItems" :key="item.HolidayID">
-        <td class="name" data-label="Holiday name">{{ item.HolidayName }}</td>
+        <td class="name" data-label="Holiday name"><span>{{ item.HolidayName }}<small v-if="item.RegionID" class="holiday-weekday">{{ holidayCoverageLabel(item) }}</small></span></td>
         <td data-label="Date">{{ formatHolidayDate(item.DisplayDate) }}<small class="holiday-weekday">{{ holidayWeekday(item.DisplayDate) }}</small></td>
         <td data-label="Type"><span class="type" :class="`type--${String(item.HolidayType).toLowerCase()}`">{{ item.HolidayType }}</span></td>
         <td data-label="Recurring yearly">{{ Number(item.Recurring) ? 'Yes' : 'No' }}</td>
@@ -149,6 +156,15 @@ const { visibleItems: displayedItems, progress: listProgress, loadMore: loadMore
               <label>Status<select v-model="form.Status" aria-label="Status" required><option>Active</option><option>Inactive</option></select></label>
             </div>
             <p class="hint">Recurring holidays retain the same month and day every year. Update the date for moveable holidays.</p>
+            <details v-if="form.HolidayType === 'Special'" class="location-coverage" :open="Boolean(editing?.RegionID)">
+              <summary>Location coverage <small>Optional</small></summary>
+              <div class="coverage-fields">
+                <p>Matching sites automatically save and apply this holiday when a Draft DTR loads. Users can uncheck it in DTR settings and Save policy to keep that exception.</p>
+                <label>Region<select v-model="form.RegionID" aria-label="Coverage region" @change="form.CityMunicipality = ''"><option value="">No restriction — manual site selection</option><option v-for="region in coverageRegions" :key="region.RegionID" :value="region.RegionID">{{ region.RegionName }}{{ region.Status !== 'Active' ? ' (inactive)' : '' }}</option></select></label>
+                <label>City / Municipality (optional)<input v-model.trim="form.CityMunicipality" aria-label="Coverage city or municipality" maxlength="120" placeholder="e.g. Pasay City" :disabled="!form.RegionID"><small>Use the same name in the site's City / Municipality field. Leave blank for the whole region.</small></label>
+                <p class="coverage-note">Existing manual selections are kept. Computed and locked DTRs are not recalculated.</p>
+              </div>
+            </details>
           </section>
           <p v-if="error" class="error" role="alert">{{ error }}</p>
           <footer>
@@ -192,6 +208,14 @@ th:last-child, td:last-child { text-align: center; width: 112px; }
 tbody tr:last-child td { border-bottom: 0; }
 .name { color:var(--theme-ink,#25364d); font-weight: 700; line-height: 1.5; }
 .holiday-weekday { display: block; margin-top: 4px; color:var(--theme-muted,#66758b); font-size: .74rem; }
+.location-coverage { border:1px solid var(--theme-line,#dce4ef); border-radius:10px; }
+.location-coverage summary { padding:13px; cursor:pointer; font-weight:700; color:var(--theme-ink,#243f67); }
+.location-coverage summary small { margin-left:6px; color:var(--theme-muted,#64748b); font-weight:400; }
+.location-coverage summary:hover { background:var(--theme-soft,#f3f6fc); border-radius:10px; }
+.location-coverage summary:focus-visible { outline:2px solid var(--theme-accent,#235be9); outline-offset:2px; }
+.coverage-fields { display:grid; gap:13px; padding:0 13px 13px; }
+.coverage-fields p,.coverage-fields small { margin:0; color:var(--theme-muted,#64748b); font-size:.76rem; line-height:1.6; font-weight:400; }
+.coverage-note { padding-top:10px; border-top:1px solid var(--theme-line,#dce4ef); }
 .status, .type { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: .74rem; font-weight: 700; white-space: nowrap; }
 .status--active { background: #dcfce7; color: #166534; }
 .status--inactive { background: #fee2e2; color: #991b1b; }

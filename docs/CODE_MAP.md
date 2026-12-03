@@ -45,6 +45,7 @@ This map shows which source files belong to each Nuxt page route. `docs/API_MAP.
   - `app/components/DtrImportResultModal.vue`
   - `app/components/ListProgress.vue`
   - `app/components/PayrollAdjustmentsPanel.vue`
+  - `app/components/SpecialHolidayChoices.vue`
   - `app/composables/useInfiniteCollection.ts`
   - `app/composables/useProgressiveList.ts`
   - `app/composables/useRealtimeRefresh.ts`
@@ -105,6 +106,7 @@ This map shows which source files belong to each Nuxt page route. `docs/API_MAP.
   - `shared/utils/dtrAttendanceStatus.ts`
   - `shared/utils/dtrBtr.ts`
   - `shared/utils/dtrImportReview.ts`
+  - `shared/utils/holidayCoverage.ts`
   - `shared/utils/payrollPreview.ts`
   - `shared/utils/rateFields.ts`
 - Static assets:
@@ -143,6 +145,7 @@ This map shows which source files belong to each Nuxt page route. `docs/API_MAP.
   - `app/composables/useProgressiveList.ts`
   - `app/composables/useRealtimeRefresh.ts`
   - `components/ModernDateField.vue`
+  - `shared/utils/holidayCoverage.ts`
   - `shared/utils/philippineLegalHolidays.ts`
   - `shared/utils/requestError.ts`
 - API calls and handlers:
@@ -158,6 +161,7 @@ This map shows which source files belong to each Nuxt page route. `docs/API_MAP.
   - `server/utils/inputValidation.ts`
   - `server/utils/jwt.ts`
   - `server/utils/requestCapacity.ts`
+  - `shared/utils/holidayCoverage.ts`
 - Static assets:
   - None detected.
 - Links to: none detected.
@@ -187,6 +191,7 @@ This map shows which source files belong to each Nuxt page route. `docs/API_MAP.
   - `server/utils/lookupCache.ts`
   - `server/utils/organizationCrud.ts`
   - `server/utils/requestCapacity.ts`
+  - `shared/utils/holidayCoverage.ts`
 - Static assets:
   - None detected.
 - Links to: none detected.
@@ -304,6 +309,7 @@ This map shows which source files belong to each Nuxt page route. `docs/API_MAP.
   - `app/components/PortalRequestsAdmin.vue`
   - `app/components/RefundableDeductionBalances.vue`
   - `app/components/RequestChatWindow.vue`
+  - `app/components/SpecialHolidayChoices.vue`
   - `app/composables/useAppTheme.ts`
   - `app/composables/useInfiniteCollection.ts`
   - `app/composables/useProgressiveList.ts`
@@ -381,6 +387,7 @@ This map shows which source files belong to each Nuxt page route. `docs/API_MAP.
   - `shared/utils/employeeStatusExport.ts`
   - `shared/utils/employeeStatusSheet.ts`
   - `shared/utils/governmentIds.ts`
+  - `shared/utils/holidayCoverage.ts`
   - `shared/utils/issuanceCode.ts`
   - `shared/utils/notifications.ts`
   - `shared/utils/payrollPreview.ts`
@@ -619,6 +626,7 @@ This map shows which source files belong to each Nuxt page route. `docs/API_MAP.
   - `shared/utils/employeePortal.ts`
   - `shared/utils/governmentIdOcr.ts`
   - `shared/utils/governmentIds.ts`
+  - `shared/utils/holidayCoverage.ts`
   - `shared/utils/issuanceCode.ts`
   - `shared/utils/payrollPreview.ts`
   - `shared/utils/rateFields.ts`
@@ -902,6 +910,7 @@ This map shows which source files belong to each Nuxt page route. `docs/API_MAP.
   - `server/utils/rateVersions.ts`
   - `server/utils/requestCapacity.ts`
   - `shared/utils/governmentIds.ts`
+  - `shared/utils/holidayCoverage.ts`
   - `shared/utils/rateFields.ts`
 - Static assets:
   - None detected.
@@ -1155,6 +1164,7 @@ This map shows which source files belong to each Nuxt page route. `docs/API_MAP.
   - `server/utils/lookupCache.ts`
   - `server/utils/organizationCrud.ts`
   - `server/utils/requestCapacity.ts`
+  - `shared/utils/holidayCoverage.ts`
 - Static assets:
   - None detected.
 - Links to: none detected.
@@ -1187,6 +1197,7 @@ This map shows which source files belong to each Nuxt page route. `docs/API_MAP.
   - `server/utils/lookupCache.ts`
   - `server/utils/organizationCrud.ts`
   - `server/utils/requestCapacity.ts`
+  - `shared/utils/holidayCoverage.ts`
 - Static assets:
   - None detected.
 - Links to: none detected.
@@ -1244,6 +1255,7 @@ This map shows which source files belong to each Nuxt page route. `docs/API_MAP.
   - `server/utils/lookupCache.ts`
   - `server/utils/organizationCrud.ts`
   - `server/utils/requestCapacity.ts`
+  - `shared/utils/holidayCoverage.ts`
 - Static assets:
   - None detected.
 - Links to: none detected.
@@ -1276,6 +1288,7 @@ This map shows which source files belong to each Nuxt page route. `docs/API_MAP.
   - `server/utils/lookupCache.ts`
   - `server/utils/organizationCrud.ts`
   - `server/utils/requestCapacity.ts`
+  - `shared/utils/holidayCoverage.ts`
 - Static assets:
   - None detected.
 - Links to: none detected.
@@ -1308,6 +1321,7 @@ This map shows which source files belong to each Nuxt page route. `docs/API_MAP.
   - `server/utils/lookupCache.ts`
   - `server/utils/organizationCrud.ts`
   - `server/utils/requestCapacity.ts`
+  - `shared/utils/holidayCoverage.ts`
 - Static assets:
   - None detected.
 - Links to: none detected.

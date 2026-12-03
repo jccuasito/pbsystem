@@ -5,6 +5,7 @@ import type { PoolConnection } from 'mysql2/promise'
 import pool from '../connection/dbconnect'
 import { requireSession } from './auth'
 import { calendarDate } from './inputValidation'
+import { holidayCoverageLabel, holidaySuggestedForSite, specialHolidayDefaultSelection } from '../../shared/utils/holidayCoverage'
 import { flagDtrImportOverlaps, type DtrImportReviewRow } from '../../shared/utils/dtrImportReview'
 import { automaticDtrAttendanceStatus } from '../../shared/utils/dtrAttendanceStatus'
 import { assertDtrBtrReady } from './dtrBtrCrud'
@@ -554,7 +555,8 @@ export async function updateDtrSitePolicy(event: any) {
   const connection = await pool.getConnection()
   try {
     await connection.beginTransaction()
-    const batch = await batchDetail(connection, id); assertEditableBatch(batch)
+    const batch = await batchDetail(connection, id, true); assertEditableBatch(batch)
+    await connection.execute('SELECT SiteID FROM site WHERE SiteID = ? FOR UPDATE', [batch.SiteID])
     const currentPolicy = await sitePolicyForBatch(connection, batch)
     const autoWDOEnabled = requestedAutoWDOEnabled ?? Number(currentPolicy.AutoWDOEnabled) === 1
     const sundayWDOOTEnabled = requestedSundayWDOOTEnabled ?? Number(currentPolicy.SundayWDOOTEnabled) === 1
@@ -567,10 +569,7 @@ export async function updateDtrSitePolicy(event: any) {
     [dayShiftNDEnabled ? 1 : 0, autoBreakEnabled ? 1 : 0, defaultBreakMinutes, relieverPositionOverrideEnabled ? 1 : 0, autoWDOEnabled ? 1 : 0, sundayWDOOTEnabled ? 1 : 0, batch.SiteID])
     if (specialHolidayIds !== null) {
       const availableSpecialHolidays = await specialHolidayOptionsForBatch(connection, batch)
-      const availableIds = new Set(availableSpecialHolidays.map(item => Number(item.HolidayID)))
-      if (specialHolidayIds.some(holidayId => !availableIds.has(holidayId))) throw createError({ statusCode: 400, statusMessage: 'Select only active Special Holidays within this cutoff.' })
-      if (availableIds.size) await connection.execute(`DELETE FROM site_special_holiday WHERE SiteID = ? AND HolidayID IN (${[...availableIds].map(() => '?').join(', ')})`, [batch.SiteID, ...availableIds])
-      for (const holidayId of specialHolidayIds) await connection.execute('INSERT INTO site_special_holiday (SiteID, HolidayID) VALUES (?, ?)', [batch.SiteID, holidayId])
+      await saveSpecialHolidaySelections(connection, batch, availableSpecialHolidays, specialHolidayIds, session.sub)
     }
     const policy = await sitePolicyForBatch(connection, batch)
     const recalculatedDayShiftRecords = await syncDayShiftNightDifferential(connection, batch, policy, session.sub)
@@ -968,7 +967,7 @@ export async function listDtrRecords(event: any) {
       const [enrollments] = await connection.execute<any[]>('SELECT EmployeeID FROM attendance_dtr_employee WHERE BatchID = ? ORDER BY EmployeeID FOR UPDATE', [id])
       for (const enrollment of enrollments) await syncAutoWdo(connection, batch, Number(enrollment.EmployeeID), policy)
     }
-    const holidays = await activeHolidaysByDate(connection, cutoffDates(batch.PeriodStart, batch.PeriodEnd), Number(batch.SiteID))
+    const holidays = await activeHolidaysByDate(connection, cutoffDates(batch.PeriodStart, batch.PeriodEnd), Number(batch.SiteID), event.context.moduleCanEdit !== false ? batch : undefined)
     const [[records], [shifts], [attendanceRows], [dutyRows], [workPositions]] = await Promise.all([connection.execute<any[]>(`SELECT de.EmployeeID, e.EmployeeNumber,
       CONCAT_WS(', ', e.LastName, CONCAT_WS(' ', e.FirstName, e.MiddleName)) AS EmployeeName, p.PositionName, ed.DeploymentID, CASE WHEN ed.IsPermanentSite=1 THEN (SELECT MIN(span_ed.StartDate) FROM employee_deployment span_ed WHERE span_ed.EmployeeID=e.EmployeeID AND span_ed.SiteID=ed.SiteID AND span_ed.IsPermanentSite=1 AND span_ed.StartDate<=DATE(?) AND (span_ed.EndDate IS NULL OR span_ed.EndDate>=DATE(?))) ELSE ed.StartDate END AS DeploymentStartDate,
       CASE WHEN ed.IsPermanentSite=1 THEN (SELECT CASE WHEN SUM(span_ed.EndDate IS NULL)>0 THEN NULL ELSE MAX(span_ed.EndDate) END FROM employee_deployment span_ed WHERE span_ed.EmployeeID=e.EmployeeID AND span_ed.SiteID=ed.SiteID AND span_ed.IsPermanentSite=1 AND span_ed.StartDate<=DATE(?) AND (span_ed.EndDate IS NULL OR span_ed.EndDate>=DATE(?))) ELSE ed.EndDate END AS DeploymentEndDate, de.IsPermanentSite, de.AttendanceType AS DeploymentType, de.DefaultShiftCodeID,
@@ -1227,33 +1226,77 @@ function cutoffDates(start: unknown, end: unknown) {
 
 type ActiveHoliday = { HolidayID: number; HolidayName: string; HolidayType: 'Legal' | 'Special' }
 
-async function specialHolidayOptionsForBatch(connection: any, batch: any) {
+async function specialHolidayOptionsForBatch(connection: any, batch: any, automaticOnly = false) {
   const dates = cutoffDates(batch.PeriodStart, batch.PeriodEnd)
   if (!dates.length) return []
-  const [rows] = await connection.execute<any[]>(`SELECT h.HolidayID, h.HolidayName, h.HolidayDate, h.Recurring,
-      CASE WHEN ssh.SiteSpecialHolidayID IS NULL THEN 0 ELSE 1 END AS Enabled
+  const [[site]] = await connection.execute<any[]>('SELECT RegionID, CityMunicipality FROM site WHERE SiteID = ?' + (automaticOnly ? ' FOR UPDATE' : ''), [batch.SiteID])
+  const [rows] = await connection.execute<any[]>(`SELECT h.HolidayID, h.HolidayName, h.HolidayDate, h.Recurring, h.RegionID, r.RegionName, h.CityMunicipality,
+      ${automaticOnly ? '0' : 'CASE WHEN ssh.SiteSpecialHolidayID IS NULL THEN 0 ELSE 1 END'} AS Enabled
     FROM holiday h
-    LEFT JOIN site_special_holiday ssh ON ssh.HolidayID = h.HolidayID AND ssh.SiteID = ?
+    LEFT JOIN region r ON r.RegionID = h.RegionID
+    ${automaticOnly ? '' : 'LEFT JOIN site_special_holiday ssh ON ssh.HolidayID = h.HolidayID AND ssh.SiteID = ?'}
     WHERE h.Status = 'Active' AND h.HolidayType = 'Special'
-    ORDER BY h.HolidayDate, h.HolidayName`, [batch.SiteID])
+    ORDER BY h.HolidayDate, h.HolidayName${automaticOnly ? ' LOCK IN SHARE MODE' : ''}`, automaticOnly ? [] : [batch.SiteID])
+  const [optOuts] = await connection.execute<any[]>('SELECT HolidayID, AttendanceDate FROM site_special_holiday_opt_out WHERE SiteID = ? AND AttendanceDate BETWEEN ? AND ?' + (automaticOnly ? ' LOCK IN SHARE MODE' : ''), [batch.SiteID, batch.PeriodStart, batch.PeriodEnd])
+  const excluded = new Set(optOuts.map(row => `${Number(row.HolidayID)}:${databaseDate(row.AttendanceDate)}`))
   const options: any[] = []
   for (const attendanceDate of dates) {
     const monthDay = attendanceDate.slice(5)
     for (const holiday of rows) {
       const holidayDate = databaseDate(holiday.HolidayDate)
       if (holidayDate !== attendanceDate && !(Number(holiday.Recurring) === 1 && holidayDate.slice(5) === monthDay)) continue
-      options.push({ HolidayID: Number(holiday.HolidayID), HolidayName: String(holiday.HolidayName), AttendanceDate: attendanceDate, Enabled: Number(holiday.Enabled) })
+      const suggested = holidaySuggestedForSite(holiday, site || {})
+      const selection = specialHolidayDefaultSelection(holiday.Enabled, suggested && batch.Status === 'Draft', excluded.has(`${Number(holiday.HolidayID)}:${attendanceDate}`) ? 1 : 0)
+      options.push({ HolidayID: Number(holiday.HolidayID), HolidayName: String(holiday.HolidayName), AttendanceDate: attendanceDate, ...selection,
+        SavedEnabled: Number(holiday.Enabled),
+        RegionID: holiday.RegionID ? Number(holiday.RegionID) : null, CityMunicipality: holiday.CityMunicipality || null,
+        CoverageLabel: holidayCoverageLabel(holiday), Suggested: suggested })
     }
   }
   return options
 }
 
-async function activeHolidaysByDate(connection: any, dates: string[], siteId?: number) {
+// Caller owns the DTR policy transaction, including the subsequent recalculation.
+async function saveSpecialHolidaySelections(connection: any, batch: any, available: any[], selectedIds: number[], actorId: number) {
+  const availableIdSet = new Set<number>(available.map(item => Number(item.HolidayID)))
+  const availableIds = [...availableIdSet], selected = new Set(selectedIds)
+  if (selectedIds.some(id => !availableIdSet.has(id))) throw createError({ statusCode: 400, statusMessage: 'Select only active Special Holidays within this cutoff.' })
+  if (availableIds.length) await connection.execute(`DELETE FROM site_special_holiday WHERE SiteID = ? AND HolidayID IN (${availableIds.map(() => '?').join(', ')})`, [batch.SiteID, ...availableIds])
+  for (const holidayId of selectedIds) await connection.execute('INSERT INTO site_special_holiday (SiteID, HolidayID) VALUES (?, ?)', [batch.SiteID, holidayId])
+  // An explicit selection replaces any earlier opt-out for the same cutoff date.
+  if (selectedIds.length) await connection.execute(`DELETE FROM site_special_holiday_opt_out WHERE SiteID = ? AND AttendanceDate BETWEEN ? AND ? AND HolidayID IN (${selectedIds.map(() => '?').join(', ')})`, [batch.SiteID, batch.PeriodStart, batch.PeriodEnd, ...selectedIds])
+  const uncheckedMatches = available.filter(item => item.Suggested && !selected.has(Number(item.HolidayID)))
+  if (uncheckedMatches.length) await connection.execute(`INSERT INTO site_special_holiday_opt_out (SiteID, HolidayID, AttendanceDate, UpdatedBy)
+    VALUES ${uncheckedMatches.map(() => '(?, ?, ?, ?)').join(', ')} ON DUPLICATE KEY UPDATE UpdatedBy = VALUES(UpdatedBy), UpdatedAt = CURRENT_TIMESTAMP`, uncheckedMatches.flatMap(item => [batch.SiteID, item.HolidayID, item.AttendanceDate, actorId]))
+}
+
+// Called only inside the caller's existing Draft attendance transaction. Persist
+// the site's matching choices before resolving markers or calculating hours.
+// No scan/write across other sites or cutoffs, and saved opt-outs take priority
+// over a new location default. Locking reads see current committed preferences
+// even if the outer transaction already established a repeatable-read snapshot.
+// Automatic reads avoid the mapping join (and cross-site insert-gap locks).
+// INSERT IGNORE skips only valid site/holiday pairs already protected by the
+// unique key; parent rows are locked above, so concurrent deletion cannot race.
+async function autoSaveMatchingSpecialHolidays(connection: any, batch: any) {
+  if (batch.Status !== 'Draft' || !batch.SiteID) return 0
+  await connection.execute('SELECT SiteID FROM site WHERE SiteID = ? FOR UPDATE', [batch.SiteID])
+  const options = await specialHolidayOptionsForBatch(connection, batch, true)
+  const ids = [...new Set<number>(options.filter(item => item.AutoSelected).map(item => Number(item.HolidayID)))]
+  if (!ids.length) return 0
+  const [result] = await connection.execute(`INSERT IGNORE INTO site_special_holiday (SiteID, HolidayID)
+    VALUES ${ids.map(() => '(?, ?)').join(', ')}`, ids.flatMap(id => [batch.SiteID, id]))
+  return Number(result.affectedRows)
+}
+
+async function activeHolidaysByDate(connection: any, dates: string[], siteId?: number, batch?: any) {
+  if (batch) await autoSaveMatchingSpecialHolidays(connection, batch)
+  const currentRead = batch?.Status === 'Draft'
   const [rows] = await connection.execute<any[]>(`SELECT HolidayID, HolidayName, HolidayDate, HolidayType, Recurring
-    FROM holiday WHERE Status = 'Active'`)
+    FROM holiday WHERE Status = 'Active'${currentRead ? ' LOCK IN SHARE MODE' : ''}`)
   const enabledSpecialHolidayIds = new Set<number>()
   if (siteId) {
-    const [siteRows] = await connection.execute<any[]>('SELECT HolidayID FROM site_special_holiday WHERE SiteID = ?', [siteId])
+    const [siteRows] = await connection.execute<any[]>('SELECT HolidayID FROM site_special_holiday WHERE SiteID = ?' + (currentRead ? ' LOCK IN SHARE MODE' : ''), [siteId])
     for (const row of siteRows) enabledSpecialHolidayIds.add(Number(row.HolidayID))
   }
   const result = new Map<string, ActiveHoliday>()
@@ -1320,7 +1363,7 @@ async function syncBatchHolidays(connection: Pick<PoolConnection, 'execute'>, ba
   const dates = cutoffDates(batch.PeriodStart, batch.PeriodEnd)
   if (!dates.length) return 0
   const sundayWdoOtEnabled = batch.SiteID && Number((await sitePolicyForBatch(connection, batch)).SundayWDOOTEnabled) === 1
-  const holidays = await activeHolidaysByDate(connection, dates, Number(batch.SiteID))
+  const holidays = await activeHolidaysByDate(connection, dates, Number(batch.SiteID), batch)
   const [attendanceRows] = await connection.execute<any[]>(`SELECT AttendanceID, EmployeeID, AttendanceDate, AttendanceStatus, TimeIn, TimeOut, HolidayID, WorkdayCount,
     ${hourColumns.join(', ')} FROM attendance WHERE BatchID = ? FOR UPDATE`, [batch.BatchID])
   const [enrollments] = await connection.execute<any[]>('SELECT EmployeeID, DeploymentID, AttendanceType FROM attendance_dtr_employee WHERE BatchID = ?', [batch.BatchID])
@@ -1398,7 +1441,7 @@ async function applyDtrShiftBatchBody(event: any, body: { EmployeeID?: unknown, 
   const connection = await pool.getConnection()
   try {
     await connection.beginTransaction()
-    const batch = await batchDetail(connection, id); assertEditableBatch(batch)
+    const batch = await batchDetail(connection, id, true); assertEditableBatch(batch)
     const periodStart = databaseDate(batch.PeriodStart), periodEnd = databaseDate(batch.PeriodEnd), policy = await sitePolicyForBatch(connection, batch)
     const [[enrollment]] = await connection.execute<any[]>('SELECT de.DeploymentID, de.AttendanceType FROM attendance_dtr_employee de WHERE de.BatchID = ? AND de.EmployeeID = ? FOR UPDATE', [id, employeeId])
     if (!enrollment) throw createError({ statusCode: 400, statusMessage: 'Add the employee to this DTR before applying a shift.' })
@@ -1411,7 +1454,7 @@ async function applyDtrShiftBatchBody(event: any, body: { EmployeeID?: unknown, 
     const currentByDate = new Map<string, any>()
     for (const row of currentRows) if (Number(row.BatchID) === id || row.BatchID === null) currentByDate.set(databaseDate(row.AttendanceDate), row)
     const columns = hourColumns.join(', '), placeholders = hourColumns.map(() => '?').join(', ')
-    const holidays = await activeHolidaysByDate(connection, cutoffDates(periodStart, periodEnd), Number(batch.SiteID))
+    const holidays = await activeHolidaysByDate(connection, cutoffDates(periodStart, periodEnd), Number(batch.SiteID), batch)
     let changed = 0, preservedEmployeeStatusDays = 0
     const skippedElsewhereDates: string[] = []
     for (const attendanceDate of cutoffDates(periodStart, periodEnd)) {
@@ -1458,7 +1501,7 @@ async function resetDtrAttendanceBatchBody(event: any, body: { EmployeeID?: unkn
   const connection = await pool.getConnection()
   try {
     await connection.beginTransaction()
-    const batch = await batchDetail(connection, id); assertEditableBatch(batch)
+    const batch = await batchDetail(connection, id, true); assertEditableBatch(batch)
     const [[enrollment]] = await connection.execute<any[]>(
       'SELECT EmployeeID FROM attendance_dtr_employee WHERE BatchID = ? AND EmployeeID = ? FOR UPDATE',
       [id, employeeId],
@@ -1486,7 +1529,7 @@ async function clearDtrAttendanceBody(event: any, body: { EmployeeID?: unknown, 
   const connection = await pool.getConnection()
   try {
     await connection.beginTransaction()
-    const batch = await batchDetail(connection, id); assertEditableBatch(batch)
+    const batch = await batchDetail(connection, id, true); assertEditableBatch(batch)
     const [[enrollment]] = await connection.execute<any[]>('SELECT EmployeeID FROM attendance_dtr_employee WHERE BatchID = ? AND EmployeeID = ? FOR UPDATE', [id, employeeId])
     if (!enrollment) throw createError({ statusCode: 404, statusMessage: 'Employee is not added to this DTR.' })
     const [[existing]] = await connection.execute<any[]>('SELECT AttendanceID, AttendanceStatus FROM attendance WHERE BatchID = ? AND EmployeeID = ? AND AttendanceDate = ? FOR UPDATE', [id, employeeId, attendanceDate])
@@ -1527,7 +1570,7 @@ async function importDtrAttendanceRows(event: any, body: { Rows?: unknown }, ses
   const connection = await pool.getConnection()
   try {
     await connection.beginTransaction()
-    const batch = await batchDetail(connection, id); assertEditableBatch(batch)
+    const batch = await batchDetail(connection, id, true); assertEditableBatch(batch)
     const periodStart = databaseDate(batch.PeriodStart), periodEnd = databaseDate(batch.PeriodEnd)
     const [[enrollments], [shiftRows]] = await Promise.all([
       connection.execute<any[]>(`SELECT de.EmployeeID, de.DeploymentID, de.AttendanceType, e.EmployeeNumber
@@ -1540,7 +1583,7 @@ async function importDtrAttendanceRows(event: any, body: { Rows?: unknown }, ses
     const enrollmentById = new Map(enrollments.map((row: any) => [Number(row.EmployeeID), row]))
     const enrollmentByNumber = new Map(enrollments.filter((row: any) => importKey(row.EmployeeNumber)).map((row: any) => [importKey(row.EmployeeNumber), row]))
     const shiftByCode = new Map(shiftRows.map((row: any) => [importKey(row.ShiftCode), row]))
-    const holidays = await activeHolidaysByDate(connection, cutoffDates(periodStart, periodEnd), Number(batch.SiteID))
+    const holidays = await activeHolidaysByDate(connection, cutoffDates(periodStart, periodEnd), Number(batch.SiteID), batch)
     const columns = hourColumns.join(', '), placeholders = hourColumns.map(() => '?').join(', ')
     const affectedEmployeeIds = new Set<number>()
     const issues: { row: number; reason: string }[] = []
@@ -1683,7 +1726,7 @@ async function importDtrAttendanceDutyRows(event: any, body: { Rows?: unknown },
   const connection = await pool.getConnection()
   try {
     await connection.beginTransaction()
-    const batch = await batchDetail(connection, id); assertEditableBatch(batch)
+    const batch = await batchDetail(connection, id, true); assertEditableBatch(batch)
     const policy = await sitePolicyForBatch(connection, batch)
     const periodStart = databaseDate(batch.PeriodStart), periodEnd = databaseDate(batch.PeriodEnd)
     await attachPendingEmployeeStatuses(connection, batch, session.sub)
@@ -1698,7 +1741,7 @@ async function importDtrAttendanceDutyRows(event: any, body: { Rows?: unknown },
     const enrollmentById = new Map(enrollments.map((row: any) => [Number(row.EmployeeID), row]))
     const enrollmentByNumber = new Map(enrollments.filter((row: any) => importKey(row.EmployeeNumber)).map((row: any) => [importKey(row.EmployeeNumber), row]))
     const shiftByCode = new Map(shiftRows.map((row: any) => [importKey(row.ShiftCode), row]))
-    const holidays = await activeHolidaysByDate(connection, cutoffDates(periodStart, periodEnd), Number(batch.SiteID))
+    const holidays = await activeHolidaysByDate(connection, cutoffDates(periodStart, periodEnd), Number(batch.SiteID), batch)
     const clearedDutyAttendanceIds = new Set<number>(), affectedEmployeeIds = new Set<number>()
     const preservedEmployeeStatusDates = new Set<string>()
     const issues: { row: number; reason: string }[] = []
@@ -1842,7 +1885,7 @@ async function applyDtrWorkPositionBody(event: any, body: Record<string, unknown
   const connection = await pool.getConnection()
   try {
     await connection.beginTransaction()
-    const batch = await batchDetail(connection, id); assertEditableBatch(batch)
+    const batch = await batchDetail(connection, id, true); assertEditableBatch(batch)
     const policy = await sitePolicyForBatch(connection, batch)
     if (Number(policy.RelieverPositionOverrideEnabled) !== 1) throw createError({ statusCode: 400, statusMessage: 'Reliever position and rate override is disabled for this DTR site.' })
     if (!attendanceDates.length && (startDate! > endDate! || startDate! < databaseDate(batch.PeriodStart) || endDate! > databaseDate(batch.PeriodEnd))) throw createError({ statusCode: 400, statusMessage: 'Choose a valid date range within this DTR cutoff.' })
@@ -1876,7 +1919,7 @@ export async function createDtrAttendance(event: any) {
   const connection = await pool.getConnection()
   try {
     await connection.beginTransaction()
-    const batch = await batchDetail(connection, id); assertEditableBatch(batch)
+    const batch = await batchDetail(connection, id, true); assertEditableBatch(batch)
     const policy = await sitePolicyForBatch(connection, batch)
     if (attendanceDate < batch.PeriodStart || attendanceDate > batch.PeriodEnd) throw createError({ statusCode: 400, statusMessage: 'Attendance date must be inside the DTR cutoff.' })
     if (workPositionApplyThrough && (workPositionApplyThrough < attendanceDate || workPositionApplyThrough > batch.PeriodEnd)) throw createError({ statusCode: 400, statusMessage: 'Apply-through date must be within this DTR cutoff and not before the attendance date.' })
@@ -1907,7 +1950,7 @@ export async function createDtrAttendance(event: any) {
     }
     const baseValues = noWorkStatus ? hourColumns.map(() => 0)
       : shift && timeIn && timeOut ? applyAutoBreak(importedDutyHours(shift, attendanceDate, timeIn, timeOut, policy), policy) : rawValues
-    const matchingHolidays = await activeHolidaysByDate(connection, [attendanceDate], Number(batch.SiteID))
+    const matchingHolidays = await activeHolidaysByDate(connection, [attendanceDate], Number(batch.SiteID), batch)
     const holiday = holidayHours(baseValues, attendanceStatus, timeIn, timeOut, matchingHolidays.get(attendanceDate))
     const values = holiday.values
     const reconciled = reconcileAttendanceAllocations({ ...Object.fromEntries(hourColumns.map((key,index) => [key,values[index]])), TimeIn: timeIn, TimeOut: timeOut }, manual, policy)

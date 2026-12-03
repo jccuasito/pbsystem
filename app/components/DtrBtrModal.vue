@@ -193,7 +193,7 @@ async function remove(entry:BtrEntry){
   if(!confirm('Remove '+hours(entry.Hours)+' BTR hour(s) for '+entry.RelieverEmployeeName+' on '+dateLabel(entry.AttendanceDate)+'?'))return
   saving.value=true;error.value='';notice.value=''
   try{
-    await $fetch('/api/attendance/dtr/'+props.dtr.BatchID+'/btr',{method:'DELETE',query:{btrId:entry.BTRID,revision:entry.Revision}})
+    await $fetch('/api/attendance/dtr/'+props.dtr.BatchID+'/btr',{method:'DELETE',body:{},query:{btrId:entry.BTRID,revision:entry.Revision}})
     drafts.value=drafts.value.filter(row=>row.BTRID!==entry.BTRID)
     notice.value='BTR entry removed.';emit('changed');await load()
   }catch(e){error.value=message(e)}finally{saving.value=false}

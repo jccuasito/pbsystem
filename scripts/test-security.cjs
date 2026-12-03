@@ -61,7 +61,7 @@ before(async () => {
   const app = h3.createApp(); app.use(guard)
   app.use(h3.defineEventHandler(async event => {
     if (event.path === '/bounded') return { bytes: (await security.readBoundedBody(event, 1024)).length }
-    return { body: event.method === 'POST' ? await h3.readBody(event) : null, query: h3.getQuery(event) }
+    return { body: ['POST', 'PUT', 'PATCH', 'DELETE'].includes(event.method) ? await h3.readBody(event) : null, query: h3.getQuery(event) }
   }))
   server = http.createServer(h3.toNodeListener(app)); await new Promise(resolve => server.listen(0, '127.0.0.1', resolve)); base = 'http://127.0.0.1:' + server.address().port
 })
@@ -100,6 +100,72 @@ test('department DELETE accepts an explicit JSON object while retaining authenti
   assert.equal((await fetch(route,{...options,body:undefined})).status,400)
   assert.equal((await fetch(route,{...options,headers:{...options.headers,origin:'https://attacker.example'}})).status,403)
   assert.equal((await fetch(route,{...options,headers:{'content-type':'application/json',origin:base}})).status,401)
+})
+
+test('ID/query-based delete routes accept JSON objects without bypassing authentication or request validation', async () => {
+  for (const endpoint of ['/api/attendance/dtr/11', '/api/attendance/dtr/11/btr?btrId=7&revision=2', '/api/employees/11/permanent']) {
+    const headers = { 'x-test-staff': 'admin', 'content-type': 'application/json', origin: base }
+    const options = { method: 'DELETE', headers, body: '{}' }
+    const response = await fetch(base + endpoint, options)
+    assert.equal(response.status, 200)
+    assert.deepEqual((await response.json()).body, {})
+    assert.equal((await fetch(base + endpoint, { ...options, body: undefined })).status, 400)
+    for (const body of ['null', '[]', '{broken']) assert.equal((await fetch(base + endpoint, { ...options, body })).status, 400)
+    assert.equal((await fetch(base + endpoint, { ...options, headers: { ...headers, origin: 'https://attacker.example' } })).status, 403)
+    assert.equal((await fetch(base + endpoint, { ...options, headers: { 'content-type': 'application/json', origin: base } })).status, 401)
+  }
+})
+
+test('actual DTR, BTR and permanent employee delete handlers send valid requests through security middleware', async () => {
+  const parser = require('@babel/parser'), sfc = require('@vue/compiler-sfc')
+  const scenarios = [
+    { file: 'app/pages/attendance/daily-time-records/index.vue', name: 'remove', args: [{ BatchID: 11 }], globals: {} },
+    { file: 'app/components/DtrBtrModal.vue', name: 'remove', args: [{ BTRID: 7, Revision: 2, Hours: 8, RelieverEmployeeName: 'Synthetic', AttendanceDate: '2026-12-04' }], globals: { props: { dtr: { BatchID: 11 } }, hours: String, dateLabel: String, saving: { value: false }, notice: { value: '' }, drafts: { value: [{ BTRID: 7 }, { BTRID: 8 }] }, emit() {}, message: e => e.message } },
+    { file: 'app/pages/employees/index.vue', name: 'confirmDelete', args: [], globals: { deleting: { value: { EmployeeID: 11 } }, deleteBusy: { value: false }, deleteError: { value: '' }, deleteOpen: { value: true } } },
+  ]
+  for (const scenario of scenarios) {
+    const script = sfc.parse(fs.readFileSync(scenario.file, 'utf8')).descriptor.scriptSetup.content
+    const declaration = parser.parse(script, { sourceType: 'module', plugins: ['typescript'] }).program.body.find(node => node.type === 'FunctionDeclaration' && node.id.name === scenario.name)
+    assert.ok(declaration, scenario.file)
+    const requests = [], state = { exports: {} }, error = { value: '' }
+    const apiFetch = require('ofetch').$fetch.create({ baseURL: base, headers: { 'x-test-staff': 'admin', origin: base }, retry: 0 })
+    vm.runInNewContext(transformSync(script.slice(declaration.start, declaration.end) + '\nmodule.exports= ' + scenario.name, { loader: 'ts', format: 'cjs' }).code, {
+      module: state, confirm: () => true, load: async () => {}, error, requestErrorMessage: e => e.message, ...scenario.globals,
+      $fetch: async (url, options) => { const response = await apiFetch(url, options); requests.push({ url, options, response }); return response },
+    })
+    await state.exports(...scenario.args)
+    assert.equal(error.value, '', scenario.file)
+    assert.equal(scenario.globals.deleteError?.value || '', '', scenario.file)
+    assert.equal(requests.length, 1, scenario.file + ' must reach the handler once')
+    assert.deepEqual(requests[0].response.body, {})
+    if (scenario.file.includes('DtrBtrModal')) {
+      assert.deepEqual(requests[0].response.query, { btrId: '7', revision: '2' })
+      assert.equal(scenario.globals.drafts.value.length, 1)
+    }
+  }
+})
+
+test('all first-party mutation requests declare a body except documented bodyless POST endpoints', () => {
+  const parser = require('@babel/parser'), sfc = require('@vue/compiler-sfc'), missing = []
+  function files(dir) { return fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? files(path.join(dir, entry.name)) : /\.(vue|ts)$/.test(entry.name) ? [path.join(dir, entry.name)] : []) }
+  function walk(node, visit) {
+    if (!node || typeof node !== 'object') return
+    if (node.type) visit(node)
+    for (const value of Object.values(node)) { if (Array.isArray(value)) value.forEach(item => walk(item, visit)); else if (value && typeof value === 'object') walk(value, visit) }
+  }
+  for (const file of [...files('app'), ...files('components')]) {
+    let script = fs.readFileSync(file, 'utf8')
+    if (file.endsWith('.vue')) { const d = sfc.parse(script).descriptor; script = [d.script?.content, d.scriptSetup?.content].filter(Boolean).join('\n') }
+    walk(parser.parse(script, { sourceType: 'module', plugins: ['typescript'] }), node => {
+      if (node.type !== 'CallExpression' || node.callee.type !== 'Identifier' || node.callee.name !== '$fetch' || node.arguments[1]?.type !== 'ObjectExpression') return
+      const property = name => node.arguments[1].properties.find(p => p.type === 'ObjectProperty' && (p.key.name || p.key.value) === name)
+      const method = property('method')?.value.value
+      if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) || property('body')) return
+      if (method === 'POST' && ['/api/auth/logout', '/api/employee-portal/auth/logout', '/api/settings/backups'].includes(node.arguments[0]?.value)) return
+      missing.push(file + ':' + node.loc.start.line + ' ' + method)
+    })
+  }
+  assert.deepEqual(missing, [], 'Mutation callers must satisfy the shared JSON-body contract')
 })
 
 test('DTR Excel import permits employee codes and incomplete punches without bypassing other request checks', async () => {

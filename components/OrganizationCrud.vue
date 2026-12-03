@@ -8,7 +8,7 @@ import { useRealtimeRefresh } from '~/composables/useRealtimeRefresh'
 import ModernDateField from './ModernDateField.vue'
 import SearchableSelect from './SearchableSelect.vue'
 
-type Field = { key: string; label: string; type?: 'text' | 'email' | 'date' | 'select' | 'searchable-select' | 'textarea' | 'file' | 'multiselect'; required?: boolean; optionsKey?: string }
+type Field = { key: string; label: string; type?: 'text' | 'email' | 'date' | 'select' | 'searchable-select' | 'textarea' | 'file' | 'multiselect'; required?: boolean; optionsKey?: string; placeholder?: string; maxLength?: number; help?: string }
 type Column = { key: string; label: string }
 
 const props = defineProps<{ resource: string; title: string; fields: Field[]; columns: Column[]; description?: string; searchPlaceholder?: string }>()
@@ -37,7 +37,7 @@ const idKey = computed(() => `${props.resource.split('-').map(part => part[0].to
 const primaryColumn = computed(() => props.columns.find(column => !['Logo', 'Status'].includes(column.key)) || props.columns[0])
 const cardColumns = computed(() => props.columns.filter(column => !['Logo', 'Status', primaryColumn.value?.key].includes(column.key)))
 const formGroups = computed(() => props.resource === 'site' ? [
-  { key: 'details', eyebrow: 'SITE DETAILS', title: 'Location and client', fields: props.fields.filter(field => ['ClientID', 'RegionID', 'SiteName', 'SiteAddress'].includes(field.key)) },
+  { key: 'details', eyebrow: 'SITE DETAILS', title: 'Location and client', fields: props.fields.filter(field => ['ClientID', 'RegionID', 'CityMunicipality', 'SiteName', 'SiteAddress'].includes(field.key)) },
   { key: 'agencies', eyebrow: 'AGENCY & ACCOUNT', title: 'Site ownership', fields: props.fields.filter(field => ['AgencyID','SiteAccountID'].includes(field.key)) },
   { key: 'settings', eyebrow: 'BRANDING & AVAILABILITY', title: 'Logo and status', fields: props.fields.filter(field => ['LogoData', 'Status'].includes(field.key)) },
 ] : [{ key: 'general', eyebrow: '', title: '', fields: props.fields.filter(field => props.resource !== 'site-account' || editing.value || field.key !== 'Status') }])
@@ -237,9 +237,9 @@ useRealtimeRefresh(directory.poll, {intervalMs:30000, shouldRefresh: () => !busy
           <ModernDateField v-else-if="field.type === 'date'" v-model="form[field.key]" :label="field.label" :required="field.required" />
           <fieldset v-else-if="field.type === 'multiselect'" class="agency-choices form-field--wide"><legend>{{ field.label }}</legend><div class="agency-choices__grid"><label v-for="option in lookups[field.optionsKey || ''] || []" :key="optionValue(field, option)"><input v-model="form[field.key]" type="checkbox" :value="optionValue(field, option)"><span>{{ optionLabel(option) }}</span></label></div><p v-if="!(lookups[field.optionsKey || ''] || []).length">No active agencies available.</p></fieldset>
           <SearchableSelect v-else-if="field.type === 'searchable-select'" v-model="form[field.key]" class="form-searchable" :label="field.label" :options="searchableOptions(field)" :placeholder="`Search ${field.label.toLowerCase()}`" :required="field.required" :disabled="resource === 'site' && field.key === 'AgencyID' && Boolean(editing?.AgencyIDs?.length)" :empty-text="`No matching ${field.label.toLowerCase()}s.`" />
-          <label v-else-if="field.type === 'select'" class="form-field"><span>{{ field.label }}</span><select v-model="form[field.key]" :required="field.required"><option value="">Select {{ field.label }}</option><template v-if="field.optionsKey"><option v-for="option in lookups[field.optionsKey] || []" :key="optionValue(field, option)" :value="optionValue(field, option)">{{ optionLabel(option) }}</option></template><template v-else><option>Active</option><option>Inactive</option></template></select></label>
+          <label v-else-if="field.type === 'select'" class="form-field"><span>{{ field.label }}</span><select v-model="form[field.key]" :required="field.required" @change="resource === 'site' && field.key === 'RegionID' && (form.CityMunicipality = '')"><option value="">Select {{ field.label }}</option><template v-if="field.optionsKey"><option v-for="option in lookups[field.optionsKey] || []" :key="optionValue(field, option)" :value="optionValue(field, option)">{{ optionLabel(option) }}</option></template><template v-else><option>Active</option><option>Inactive</option></template></select></label>
           <label v-else-if="field.type === 'file'" class="form-field form-field--wide"><span>{{ field.label }}</span><input type="file" accept="image/png,image/jpeg,image/webp" @change="selectLogo"><small>PNG, JPG, or WEBP, up to 2 MB.</small><div v-if="logoPreview" class="logo-editor"><img :src="logoPreview" alt="Logo preview"><button type="button" @click="removeLogo">Remove logo</button></div></label>
-          <label v-else class="form-field"><span>{{ field.label }}</span><input v-model="form[field.key]" :type="field.type || 'text'" :required="field.required" :placeholder="resource === 'site-account' && field.key === 'SiteAccountName' ? 'e.g. DJA OtherPosts Accounts' : undefined" :maxlength="resource === 'site-account' && field.key === 'SiteAccountName' ? 150 : undefined"></label>
+          <label v-else class="form-field"><span>{{ field.label }}</span><input v-model="form[field.key]" :type="field.type || 'text'" :required="field.required" :placeholder="field.placeholder || (resource === 'site-account' && field.key === 'SiteAccountName' ? 'e.g. DJA OtherPosts Accounts' : undefined)" :maxlength="field.maxLength || (resource === 'site-account' && field.key === 'SiteAccountName' ? 150 : undefined)"><small v-if="field.help">{{ field.help }}</small></label>
         </template>
         </div>
       </section>

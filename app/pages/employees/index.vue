@@ -361,7 +361,7 @@ async function confirmDelete() {
   deleteBusy.value = true
   deleteError.value = ''
   try {
-    await $fetch(`/api/employees/${deleting.value.EmployeeID}/permanent`, { method: 'DELETE' })
+    await $fetch(`/api/employees/${deleting.value.EmployeeID}/permanent`, { method: 'DELETE', body: {} })
     deleteOpen.value = false
     deleting.value = null
     await load()

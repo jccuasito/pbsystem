@@ -38,7 +38,7 @@ async function load(){await directory.refresh()}
 
 function openCreate(){editing.value=null;Object.assign(form,{AgencyID:agencyId.value,ClientID:clientId.value,SiteID:siteId.value,PeriodStart:period.value[0]||'',PeriodEnd:period.value[1]||''});error.value='';formOpen.value=true}function openEdit(i:Dtr){workspace.value=i}
 async function save(){saving.value=true;error.value='';try{const body={AgencyID:Number(form.AgencyID),ClientID:Number(form.ClientID),SiteID:Number(form.SiteID),PeriodStart:form.PeriodStart,PeriodEnd:form.PeriodEnd};if(editing.value)await $fetch(`/api/attendance/dtr/${editing.value.BatchID}`,{method:'PUT',body});else await $fetch('/api/attendance/dtr',{method:'POST',body});formOpen.value=false;await load()}catch(e:any){error.value=requestErrorMessage(e, 'Unable to save DTR.')}finally{saving.value=false}}
-async function remove(i:Dtr){if(!confirm(`Delete DTR-${i.BatchID}? This cannot be undone.`))return;try{await $fetch(`/api/attendance/dtr/${i.BatchID}`,{method:'DELETE'});await load()}catch(e:any){error.value=requestErrorMessage(e, 'Unable to delete DTR.')}}
+async function remove(i:Dtr){if(!confirm(`Delete DTR-${i.BatchID}? This cannot be undone.`))return;try{await $fetch(`/api/attendance/dtr/${i.BatchID}`,{method:'DELETE',body:{}});await load()}catch(e:any){error.value=requestErrorMessage(e, 'Unable to delete DTR.')}}
 function isComputedFor(i:Dtr,target:'payroll'|'billing'){
   return i.Status==='Computed to Both'||i.Status===(target==='payroll'?'Computed to Payroll':'Computed to Billing')
 }

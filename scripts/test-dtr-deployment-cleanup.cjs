@@ -54,6 +54,19 @@ test('deleting a draft removes only its unshared DTR-created fixed history', asy
   assert.deepEqual(Array.from(cleanup.args), ['2026-08-31', 40])
 })
 
+test('DTR deletion still protects computed/locked cutoffs and retained workflow history before any delete', async () => {
+  for (const status of ['Computed to Payroll', 'Computed to Billing', 'Computed to Both', 'Approved', 'Locked', 'Draft']) {
+    const h = backend(sql => {
+      if (sql.includes('SELECT Status, PeriodStart, PeriodEnd FROM attendance_dtr')) return [[{ Status: status, PeriodStart: '2026-12-01', PeriodEnd: '2026-12-15' }]]
+      if (sql.includes('SELECT EventID FROM dtr_workflow_event')) return [[{ EventID: 1 }]]
+      throw Error('Protected DTR must not reach: ' + sql)
+    })
+    await assert.rejects(h.api.deleteDtr({ id: '5' }), e => e.statusCode === 409 && (status === 'Draft' ? /workflow history/.test(e.message) : /Only Draft/.test(e.message)))
+    assert.equal(h.calls.some(call => /^(INSERT|UPDATE|DELETE) /.test(call.sql || '')), false)
+    assert.deepEqual(h.calls.slice(-2), ['rollback', 'release'])
+  }
+})
+
 test('a backdated fixed assignment ends before the next original deployment', async () => {
   const h = backend((sql, args) => {
     if (sql.includes('SELECT sr.SiteRateID')) return [[{ SiteRateID: 7 }]]

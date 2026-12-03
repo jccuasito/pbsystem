@@ -80,6 +80,11 @@ function saveBackend({ status = 'Present', shiftCodeId = null, importedDuties = 
       calls.push(sql)
       if (sql.includes('FROM attendance_dtr WHERE')) return [[{ BatchID: 79, AgencyID: 2, SiteID: 2, PeriodStart: '2026-09-16', PeriodEnd: '2026-09-30', Status: 'Draft' }]]
       if (sql.includes('FROM site s')) return [[]]
+      // No location-scoped holidays in this shift-validation fixture. The
+      // automatic-selection path must therefore issue no mapping writes.
+      if (sql.startsWith('SELECT SiteID FROM site WHERE')) return [[{ SiteID: 2 }]]
+      if (sql.startsWith('SELECT RegionID, CityMunicipality FROM site WHERE')) return [[{ RegionID: null, CityMunicipality: null }]]
+      if (sql.includes('FROM holiday h') || sql.startsWith('SELECT HolidayID, AttendanceDate FROM site_special_holiday_opt_out')) return [[]]
       if (sql.startsWith('SELECT DeploymentID, AttendanceType')) return [[{ DeploymentID: 30, AttendanceType: 'Regular' }]]
       if (sql.startsWith('SELECT EmployeeID FROM employee')) return [[{ EmployeeID: 13 }]]
       if (sql.startsWith('SELECT ShiftCodeID, ShiftType')) return [[{ ShiftCodeID: 3, ShiftType: 'DS', TimeIn: '07:00:00', TimeOut: '19:00:00' }]]

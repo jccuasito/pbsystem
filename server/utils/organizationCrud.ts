@@ -2,6 +2,7 @@ import { createError, getQuery, getRouterParam, readBody, setHeader } from 'h3'
 import pool from '../connection/dbconnect'
 import { requireSession } from './auth'
 import { imageData } from './inputValidation'
+import { normalizeLocality } from '../../shared/utils/holidayCoverage'
 import { listPage, listSearch, listId, selectListPage } from './listPagination'
 import { cachedLookup } from './lookupCache'
 import { createHash } from 'node:crypto'
@@ -31,7 +32,7 @@ const configs: Record<Resource, Config> = {
   client: { table: 'client', id: 'ClientID', fields: ['ClientName', 'ClientAddress', 'ContractStart', 'ContractEnd', 'Status'], listSql: 'SELECT ClientID, ClientName, ClientAddress, ContractStart, ContractEnd, Status FROM client ORDER BY ClientName' },
   'client-policy': { table: 'client_policy', id: 'ClientPolicyID', fields: ['ClientID', ...policyFields], listSql: 'SELECT cp.*, c.ClientName FROM client_policy cp INNER JOIN client c ON c.ClientID = cp.ClientID ORDER BY c.ClientName', lookups: activeClients },
   'site-account': { table: 'site_account', id: 'SiteAccountID', fields: ['SiteAccountName','Status'], listSql: "SELECT sa.SiteAccountID,sa.SiteAccountName,sa.Status,(SELECT COUNT(DISTINCT link.SiteID) FROM site_agency link WHERE link.SiteAccountID=sa.SiteAccountID AND link.Status='Active') AS SiteCount FROM site_account sa ORDER BY sa.SiteAccountName" },
-  site: { table: 'site', id: 'SiteID', fields: ['ClientID', 'RegionID', 'SiteName', 'SiteAddress', 'Status'], listSql: `SELECT s.SiteID, s.ClientID, c.ClientName, s.RegionID, r.RegionCode, r.RegionName, s.SiteName, s.SiteAddress, s.Status, CASE WHEN s.LogoData IS NULL THEN 0 ELSE 1 END AS HasLogo, v.PolicySource, v.NDEnabled, v.NDStartTime, v.NDEndTime FROM site s INNER JOIN client c ON c.ClientID = s.ClientID LEFT JOIN region r ON r.RegionID = s.RegionID LEFT JOIN vw_effective_site_policy v ON v.SiteID = s.SiteID ORDER BY c.ClientName, s.SiteName`, lookups: async () => ({ ...(await activeClients()), ...(await activeRegions()), ...(await activeAgencies()), ...(await siteAccountChoices()) }) },
+  site: { table: 'site', id: 'SiteID', fields: ['ClientID', 'RegionID', 'SiteName', 'SiteAddress', 'Status'], listSql: `SELECT s.SiteID, s.ClientID, c.ClientName, s.RegionID, r.RegionCode, r.RegionName, s.SiteName, s.SiteAddress, s.CityMunicipality, s.Status, CASE WHEN s.LogoData IS NULL THEN 0 ELSE 1 END AS HasLogo, v.PolicySource, v.NDEnabled, v.NDStartTime, v.NDEndTime FROM site s INNER JOIN client c ON c.ClientID = s.ClientID LEFT JOIN region r ON r.RegionID = s.RegionID LEFT JOIN vw_effective_site_policy v ON v.SiteID = s.SiteID ORDER BY c.ClientName, s.SiteName`, lookups: async () => ({ ...(await activeClients()), ...(await activeRegions()), ...(await activeAgencies()), ...(await siteAccountChoices()) }) },
   'site-policy': { table: 'site_policy', id: 'SitePolicyID', fields: ['SiteID', ...sitePolicyFields], listSql: 'SELECT sp.*, s.SiteName, c.ClientName FROM site_policy sp INNER JOIN site s ON s.SiteID = sp.SiteID INNER JOIN client c ON c.ClientID = s.ClientID ORDER BY c.ClientName, s.SiteName', lookups: activeSites },
   'site-shift': { table: 'site_shift', id: 'SiteShiftID', fields: ['SiteID', 'ShiftCodeID', 'NDPolicyOverride', 'Status'], listSql: `SELECT ss.SiteShiftID, ss.SiteID, s.SiteName, ss.ShiftCodeID, sc.ShiftCode, sc.ShiftName, ss.NDPolicyOverride, ss.Status, CASE ss.NDPolicyOverride WHEN 'Enabled' THEN 1 WHEN 'Disabled' THEN 0 ELSE COALESCE(v.NDEnabled, 0) END AS EffectiveNDEnabled, v.PolicySource FROM site_shift ss INNER JOIN site s ON s.SiteID = ss.SiteID INNER JOIN shift_code sc ON sc.ShiftCodeID = ss.ShiftCodeID LEFT JOIN vw_effective_site_policy v ON v.SiteID = ss.SiteID ORDER BY s.SiteName, sc.ShiftCode`, lookups: async () => ({ ...(await activeSites()), ...(await activeShiftCodes()) }) },
   'shift-code': { table: 'shift_code', id: 'ShiftCodeID', fields: ['AgencyID', 'ShiftCode', 'ShiftName', 'ShiftType', 'TimeIn', 'TimeOut', 'RegularHours', 'RegularOTCap', 'WorkdayCount', 'NDEnabled', 'NDStartTime', 'NDEndTime', 'Status'], listSql: 'SELECT sc.ShiftCodeID, sc.AgencyID, a.AgencyName, sc.ShiftCode, sc.ShiftName, sc.ShiftType, sc.TimeIn, sc.TimeOut, sc.RegularHours, sc.RegularOTCap, sc.WorkdayCount, sc.NDEnabled, sc.NDStartTime, sc.NDEndTime, sc.Status, sc.CreatedAt FROM shift_code sc INNER JOIN agency a ON a.AgencyID = sc.AgencyID ORDER BY a.AgencyName, sc.ShiftCode, sc.ShiftName', lookups: activeAgencies }
@@ -44,6 +45,12 @@ function resource(event: any): Resource {
 }
 
 function normalizeValue(field: string, value: unknown) {
+  if (field === 'CityMunicipality') {
+    if (value != null && typeof value !== 'string') throw createError({ statusCode: 400, statusMessage: 'Enter a valid city or municipality.' })
+    const city = normalizeLocality(value)
+    if (city.length > 120 || /[\u0000-\u001f\u007f]/.test(city)) throw createError({ statusCode: 400, statusMessage: 'City or municipality must be at most 120 characters without control characters.' })
+    return city || null
+  }
   if (field === 'SiteAccountID' && (value === '' || value == null)) return null
   if (field === 'SiteAccountName') {
     if (typeof value !== 'string') throw createError({ statusCode: 400, statusMessage: 'Site Account name is required.' })
@@ -84,6 +91,12 @@ function normalizeValue(field: string, value: unknown) {
 
 function valuesFor(config: Config, body: Record<string, unknown>) {
   return config.fields.map((field) => normalizeValue(field, body[field]))
+}
+
+// Older API clients preserve the new metadata when they do not send it.
+function writeConfig(name: Resource, body: Record<string, unknown>): Config {
+  const config = configs[name]
+  return name === 'site' && Object.hasOwn(body, 'CityMunicipality') ? { ...config, fields: [...config.fields, 'CityMunicipality'] } : config
 }
 
 function siteAgencyIds(body: Record<string, unknown>) {
@@ -215,7 +228,7 @@ async function readOrganizationDirectory(resourceName:Resource,query:Record<stri
     // Search every displayed text field, including ownership outside the site row.
     const fields: Record<string, string[]> = {
       agency: ['AgencyName','AgencyAddress','AgencyEmail','AgencyContact'], client: ['ClientName','ClientAddress'],
-      site: ['SiteName','SiteAddress','ClientName','RegionCode','RegionName'],
+      site: ['SiteName','SiteAddress','CityMunicipality','ClientName','RegionCode','RegionName'],
       position: ['PositionName','Description'], region: ['RegionCode','RegionName'],
       'site-account': ['SiteAccountName'], 'agency-position': ['AgencyName','PositionName'],
       'client-policy': ['ClientName'], 'site-policy': ['SiteName','ClientName'],
@@ -267,8 +280,8 @@ export async function createOrganizationResource(event: any) {
   if (session.userType === 'Viewer' || event.context?.moduleCanEdit === false) throw createError({ statusCode: 403, statusMessage: 'Organization edit access is required.' })
   void session.sub
   const resourceName = resource(event)
-  const config = configs[resourceName]
   const body = await readBody<Record<string, unknown>>(event)
+  const config = writeConfig(resourceName, body || {})
   const values = valuesFor(config, body || {})
   if (resourceName === 'shift-code') {
     validateShiftCodeValues(values)
@@ -299,8 +312,8 @@ export async function updateOrganizationResource(event: any) {
   if (session.userType === 'Viewer' || event.context?.moduleCanEdit === false) throw createError({ statusCode: 403, statusMessage: 'Organization edit access is required.' })
   void session.sub
   const resourceName = resource(event)
-  const config = configs[resourceName]
   const body = await readBody<Record<string, unknown>>(event)
+  const config = writeConfig(resourceName, body || {})
   const id = Number(body?.id)
   if (!Number.isInteger(id) || id <= 0) throw createError({ statusCode: 400, statusMessage: 'A valid record ID is required.' })
   const values = valuesFor(config, body)
@@ -341,8 +354,9 @@ export async function updateOrganizationResource(event: any) {
     try {
       await connection.beginTransaction()
       await validateSiteAgencies(connection, ids)
-      const [siteRows] = await connection.execute<any[]>('SELECT SiteID FROM site WHERE SiteID = ? LIMIT 1 FOR UPDATE', [id])
+      const [siteRows] = await connection.execute<any[]>('SELECT SiteID, RegionID FROM site WHERE SiteID = ? LIMIT 1 FOR UPDATE', [id])
       if (!siteRows[0]) throw createError({ statusCode: 404, statusMessage: 'Site not found.' })
+      if (!Object.hasOwn(body, 'CityMunicipality') && Number(siteRows[0].RegionID) !== Number(body.RegionID)) assignments.push('CityMunicipality = NULL')
       const [owners] = await connection.execute<any[]>('SELECT AgencyID FROM site_agency WHERE SiteID=? FOR UPDATE', [id])
       if (owners.length > 1 || (owners.length === 1 && Number(owners[0].AgencyID) !== ids[0])) throw createError({ statusCode: 409, statusMessage: 'This site belongs to its saved agency. Create a separate site for another agency.' })
       const accounts = await siteAgencyAccounts(connection, body, ids, id)
