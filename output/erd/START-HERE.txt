@@ -1,0 +1,61 @@
+DJA PAYROLL & BILLING SYSTEM - ENTITY RELATIONSHIP PACKAGE
+Snapshot: 5 December 2026 (Asia/Singapore)
+Source: actual local pbsystem database metadata and current application code.
+
+START HERE
+1. company-erd-overview.pdf - 4-page company presentation overview.
+2. pbsystem-erd.html - offline search, module filters, zoom/pan and table navigation.
+3. pbsystem-erd-reference.pdf - 42-page module diagrams, every object purpose,
+   primary keys, referenced parents and all 193 enforced FK relationships.
+
+TECHNICAL MATERIAL
+- relationships.csv: one row per actual FK constraint, with columns, cardinality,
+  delete/update rules and exact constraint name.
+- columns.csv: all 1,077 exposed columns, including view columns; types,
+  nullability and key flags. No column defaults or row values.
+- schema-reference.json: machine-readable metadata with editorial descriptions.
+- diagrams/*.svg: vector diagrams for slides, web or enlargement.
+- diagrams/*.dot: editable Graphviz sources for the module/full/core diagrams.
+
+HOW TO USE
+Keep the package files together if you want the HTML's PDF/CSV links to work.
+Its embedded diagrams, search and dictionary also work as a standalone HTML file.
+The PDF pages are A3 landscape; use the vector PDF zoom or Fit to page when
+printing on a smaller sheet. The full 98-object diagram is intended for zooming,
+not for shrinking onto one sheet. Start with the core or one module instead.
+
+READING THE DESIGN
+Solid arrow: referenced parent -> child; numbered R-IDs identify exact FKs.
+Dashed APP: a specifically reviewed application-managed reference, not an FK.
+Dashed VIEW: SQL view dependency, not a stored relationship constraint.
+Grey tables: selected referenced parents outside the module.
+1 = one required parent; 0..1 = optional one; 0..* = zero or many children.
+PK/FK means a column participates in both a primary and a foreign key.
+All 193 FKs are preserved in the full diagram/register even when a module diagram
+omits actor or cross-module links for legibility.
+
+IMPORTANT AS-BUILT DETAILS
+- site_agency has UNIQUE(SiteID): at most one agency link per site record.
+  Current API setup requires one owner; different agencies at the same physical
+  place use separate SiteIDs. The composite PK does not make this many-to-many.
+- employee_profile.EmployeeID is not unique in the inspected schema: its physical
+  FK permits multiple profile rows even if a screen normally shows one profile.
+- payroll has no BatchID; payroll_processing_posting carries the DTR source link.
+- employee, user and employee_portal_account are different identities.
+- Published payroll snapshots and uploaded historical payslip PDFs are separate.
+- user_activity_event recent/archive are date-filtered access to the same table.
+- A physical CASCADE rule does not bypass application finalization/history guards.
+- No row counts, employee records, financial amounts, passwords, tokens or .env
+  values are exported. Table/column names are structural metadata only.
+
+VERIFICATION
+97 base tables + 1 view; 193 FKs; 14 explanatory modules; 1,077 exposed columns.
+All objects have descriptions. Every FK target/column and cardinality was checked
+against inspected columns/unique indexes. Every physical R-ID appears in the PDF.
+All 46 PDF pages were rendered and inspected; no page-boundary text overflow.
+Browser checks passed for offline operation, all 16 selectable diagrams, 98
+objects, 193 register rows, search, filtering, zoom/fit, node navigation and
+375px layout, with zero browser errors or external HTTP requests.
+
+Documentation only. No application behavior, schema, data, commit or deployment
+was changed for this deliverable. Other pbsystem_scale_* schemas were excluded.

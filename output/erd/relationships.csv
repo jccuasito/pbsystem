@@ -1,0 +1,194 @@
+﻿ID,Child table,Foreign-key columns,Parent table,Referenced columns,Parents per child,Children per parent,On delete,On update,Constraint
+R001,agency_contribution_plan,AgencyID,agency,AgencyID,1,0..*,RESTRICT,RESTRICT,fk_agency_contribution_agency
+R002,agency_contribution_plan,CreatedBy,user,UserID,1,0..*,RESTRICT,RESTRICT,fk_agency_contribution_creator
+R003,agency_contribution_plan,SiteRateID,site_rate,SiteRateID,0..1,0..*,RESTRICT,RESTRICT,fk_agency_contribution_site_rate
+R004,agency_contribution_plan,DeductionTypeID,deduction_type,DeductionTypeID,1,0..*,RESTRICT,RESTRICT,fk_agency_contribution_type
+R005,agency_contribution_plan,UpdatedBy,user,UserID,0..1,0..*,RESTRICT,RESTRICT,fk_agency_contribution_updater
+R006,agency_contribution_plan,AgencyPositionID,agency_position,AgencyPositionID,1,0..*,RESTRICT,RESTRICT,fk_contribution_agency_position
+R007,agency_contribution_plan_date_correction,AgencyContributionID,agency_contribution_plan,AgencyContributionID,1,0..*,CASCADE,RESTRICT,fk_contribution_date_correction_plan
+R008,agency_contribution_plan_date_correction,CreatedBy,user,UserID,1,0..*,RESTRICT,RESTRICT,fk_contribution_date_correction_user
+R009,agency_contribution_plan_date_correction,AgencyContributionVersionID,agency_contribution_plan_version,AgencyContributionVersionID,0..1,0..*,CASCADE,RESTRICT,fk_contribution_date_correction_version
+R010,agency_contribution_plan_version,AgencyContributionID,agency_contribution_plan,AgencyContributionID,1,0..*,CASCADE,RESTRICT,fk_contribution_version_plan
+R011,agency_contribution_plan_version,CreatedBy,user,UserID,1,0..*,RESTRICT,RESTRICT,fk_contribution_version_user
+R012,agency_position,AgencyID,agency,AgencyID,1,0..*,CASCADE,CASCADE,fk_agencyposition_agency
+R013,agency_position,PositionID,position,PositionID,1,0..*,CASCADE,CASCADE,fk_agencyposition_position
+R014,attendance,BatchID,attendance_dtr,BatchID,0..1,0..*,SET NULL,CASCADE,fk_attendance_batch
+R015,attendance,CreatedBy,user,UserID,0..1,0..*,SET NULL,CASCADE,fk_attendance_createdby
+R016,attendance,DeploymentID,employee_deployment,DeploymentID,0..1,0..*,CASCADE,CASCADE,fk_attendance_deployment
+R017,attendance,EmployeeID,employee,EmployeeID,1,0..*,CASCADE,CASCADE,fk_attendance_employee
+R018,attendance,HolidayID,holiday,HolidayID,0..1,0..*,SET NULL,CASCADE,fk_attendance_holiday
+R019,attendance,ShiftCodeID,shift_code,ShiftCodeID,0..1,0..*,SET NULL,CASCADE,fk_attendance_shift_code
+R020,attendance,UpdatedBy,user,UserID,0..1,0..*,SET NULL,CASCADE,fk_attendance_updatedby
+R021,attendance,WorkAgencyPositionID,agency_position,AgencyPositionID,0..1,0..*,SET NULL,CASCADE,fk_attendance_work_agency_position
+R022,attendance,WorkSiteRateID,site_rate,SiteRateID,0..1,0..*,SET NULL,CASCADE,fk_attendance_work_site_rate
+R023,attendance_dtr,AgencyID,agency,AgencyID,1,0..*,CASCADE,CASCADE,fk_dtr_agency
+R024,attendance_dtr,ClientID,client,ClientID,1,0..*,CASCADE,CASCADE,fk_dtr_client
+R025,attendance_dtr,CreatedBy,user,UserID,0..1,0..*,SET NULL,CASCADE,fk_dtr_createdby
+R026,attendance_dtr,SiteID,site,SiteID,1,0..*,CASCADE,CASCADE,fk_dtr_site
+R027,attendance_dtr_btr,BatchID,attendance_dtr,BatchID,1,0..*,CASCADE,CASCADE,fk_dtr_btr_batch
+R028,attendance_dtr_btr,CreatedBy,user,UserID,0..1,0..*,SET NULL,CASCADE,fk_dtr_btr_createdby
+R029,attendance_dtr_btr,RelieverEmployeeID,employee,EmployeeID,1,0..*,RESTRICT,CASCADE,fk_dtr_btr_reliever
+R030,attendance_dtr_btr,ReplacedEmployeeID,employee,EmployeeID,1,0..*,RESTRICT,CASCADE,fk_dtr_btr_replaced
+R031,attendance_dtr_btr,UpdatedBy,user,UserID,0..1,0..*,SET NULL,CASCADE,fk_dtr_btr_updatedby
+R032,attendance_dtr_employee,BatchID,attendance_dtr,BatchID,1,0..*,CASCADE,CASCADE,fk_dtr_employee_batch
+R033,attendance_dtr_employee,CreatedBy,user,UserID,0..1,0..*,SET NULL,CASCADE,fk_dtr_employee_createdby
+R034,attendance_dtr_employee,DefaultShiftCodeID,shift_code,ShiftCodeID,0..1,0..*,SET NULL,CASCADE,fk_dtr_employee_default_shift
+R035,attendance_dtr_employee,DeploymentID,employee_deployment,DeploymentID,1,0..*,CASCADE,CASCADE,fk_dtr_employee_deployment
+R036,attendance_dtr_employee,EmployeeID,employee,EmployeeID,1,0..*,CASCADE,CASCADE,fk_dtr_employee_employee
+R037,attendance_dtr_employee_exclusion,RemovedBy,user,UserID,0..1,0..*,SET NULL,RESTRICT,fk_dtr_exclusion_actor
+R038,attendance_dtr_employee_exclusion,BatchID,attendance_dtr,BatchID,1,0..*,CASCADE,RESTRICT,fk_dtr_exclusion_batch
+R039,attendance_dtr_employee_exclusion,EmployeeID,employee,EmployeeID,1,0..*,CASCADE,RESTRICT,fk_dtr_exclusion_employee
+R040,attendance_duty,AttendanceID,attendance,AttendanceID,1,0..*,CASCADE,CASCADE,fk_attendance_duty_attendance
+R041,attendance_duty,CreatedBy,user,UserID,0..1,0..*,SET NULL,CASCADE,fk_attendance_duty_createdby
+R042,attendance_duty,ShiftCodeID,shift_code,ShiftCodeID,0..1,0..*,SET NULL,CASCADE,fk_attendance_duty_shift
+R043,attendance_duty,UpdatedBy,user,UserID,0..1,0..*,SET NULL,CASCADE,fk_attendance_duty_updatedby
+R044,bank,EmployeeID,employee,EmployeeID,1,0..*,CASCADE,CASCADE,fk_bank_employee
+R045,billing,ClientID,client,ClientID,1,0..*,CASCADE,CASCADE,fk_billing_client
+R046,billing_client_profile,AgencyID,agency,AgencyID,1,0..*,RESTRICT,RESTRICT,fk_billing_profile_agency
+R047,billing_client_profile,ClientID,client,ClientID,1,0..*,RESTRICT,RESTRICT,fk_billing_profile_client
+R048,billing_detail,BillingID,billing,BillingID,1,0..*,CASCADE,CASCADE,fk_billingdetail_billing
+R049,billing_detail,EmployeeID,employee,EmployeeID,0..1,0..*,CASCADE,CASCADE,fk_billingdetail_employee
+R050,billing_detail,SiteID,site,SiteID,0..1,0..*,CASCADE,CASCADE,fk_billingdetail_site
+R051,billing_draft,AgencyID,agency,AgencyID,1,0..*,RESTRICT,RESTRICT,fk_billing_draft_agency
+R052,billing_draft,ClientID,client,ClientID,1,0..*,RESTRICT,RESTRICT,fk_billing_draft_client
+R053,billing_draft,BillingID,billing,BillingID,1,0..1,RESTRICT,RESTRICT,fk_billing_draft_header
+R054,billing_draft_revision,BillingID,billing_draft,BillingID,1,0..*,RESTRICT,RESTRICT,fk_billing_revision_header
+R055,billing_draft_source,BatchID,attendance_dtr,BatchID,1,0..1,RESTRICT,RESTRICT,fk_billing_source_batch
+R056,billing_draft_source,BillingID,billing_draft,BillingID,1,0..*,RESTRICT,RESTRICT,fk_billing_source_header
+R057,billing_rate,AgencyPositionID,agency_position,AgencyPositionID,1,0..*,CASCADE,CASCADE,fk_billingrate_agencyposition
+R058,billing_rate,RegionID,region,RegionID,0..1,0..*,SET NULL,CASCADE,fk_billingrate_region
+R059,billing_rate_version,BillingRateID,billing_rate,BillingRateID,1,0..*,RESTRICT,RESTRICT,fk_billing_rate_version_rate
+R060,cash_bond_account,EmployeeID,employee,EmployeeID,1,0..*,RESTRICT,RESTRICT,cash_bond_account_ibfk_1
+R061,cash_bond_account,AgencyID,agency,AgencyID,1,0..*,RESTRICT,RESTRICT,cash_bond_account_ibfk_2
+R062,cash_bond_account,DeductionTypeID,deduction_type,DeductionTypeID,1,0..*,RESTRICT,RESTRICT,cash_bond_account_ibfk_3
+R063,cash_bond_cutoff_override,EmployeeID,employee,EmployeeID,1,0..*,RESTRICT,RESTRICT,cash_bond_cutoff_override_ibfk_1
+R064,cash_bond_cutoff_override,AgencyID,agency,AgencyID,1,0..*,RESTRICT,RESTRICT,cash_bond_cutoff_override_ibfk_2
+R065,cash_bond_cutoff_override,DeductionTypeID,deduction_type,DeductionTypeID,1,0..*,RESTRICT,RESTRICT,cash_bond_cutoff_override_ibfk_3
+R066,cash_bond_ledger,AccountID,cash_bond_account,AccountID,1,0..*,RESTRICT,RESTRICT,cash_bond_ledger_ibfk_1
+R067,cash_bond_ledger,PayrollID,payroll,PayrollID,0..1,0..*,RESTRICT,RESTRICT,cash_bond_ledger_ibfk_2
+R068,cash_bond_ledger,SourceRefundID,cash_bond_ledger,EntryID,0..1,0..1,RESTRICT,RESTRICT,cash_bond_ledger_ibfk_3
+R069,cash_bond_plan,AgencyPositionID,agency_position,AgencyPositionID,1,0..*,RESTRICT,RESTRICT,cash_bond_plan_ibfk_1
+R070,clearance,EmployeeID,employee,EmployeeID,1,0..*,CASCADE,CASCADE,fk_clearance_employee
+R071,client_policy,ClientID,client,ClientID,1,0..1,CASCADE,CASCADE,fk_clientpolicy_client
+R072,deduction_type,ClassificationID,deduction_loan_classification,ClassificationID,0..1,0..*,RESTRICT,CASCADE,fk_deduction_type_classification
+R073,dtr_workflow_event,BatchID,attendance_dtr,BatchID,1,0..*,RESTRICT,RESTRICT,fk_dtr_workflow_event_batch
+R074,education,EmployeeID,employee,EmployeeID,1,0..*,CASCADE,CASCADE,fk_education_employee
+R075,employee,AgencyPositionID,agency_position,AgencyPositionID,1,0..*,RESTRICT,CASCADE,fk_employee_agencyposition
+R076,employee,CreatedBy,user,UserID,0..1,0..*,SET NULL,CASCADE,fk_employee_createdby
+R077,employee,UpdatedBy,user,UserID,0..1,0..*,SET NULL,CASCADE,fk_employee_updatedby
+R078,employee_account_transaction,EmployeeID,employee,EmployeeID,0..1,0..*,SET NULL,CASCADE,fk_employee_account_transaction_employee
+R079,employee_account_transaction,PayrollID,payroll,PayrollID,0..1,0..*,SET NULL,CASCADE,fk_employee_account_transaction_payroll
+R080,employee_agency_history,AgencyPositionID,agency_position,AgencyPositionID,1,0..*,CASCADE,CASCADE,fk_emphistory_agencyposition
+R081,employee_agency_history,EmployeeID,employee,EmployeeID,1,0..*,CASCADE,CASCADE,fk_emphistory_employee
+R082,employee_deduction,DeductionTypeID,deduction_type,DeductionTypeID,1,0..*,CASCADE,CASCADE,fk_empdeduction_deductiontype
+R083,employee_deduction,EmployeeID,employee,EmployeeID,1,0..*,CASCADE,CASCADE,fk_empdeduction_employee
+R084,employee_deployment,CreatedBy,user,UserID,0..1,0..*,SET NULL,CASCADE,fk_deployment_createdby
+R085,employee_deployment,EmployeeID,employee,EmployeeID,1,0..*,CASCADE,CASCADE,fk_deployment_employee
+R086,employee_deployment,SiteID,site,SiteID,1,0..*,CASCADE,CASCADE,fk_deployment_site
+R087,employee_deployment,SiteRateID,site_rate,SiteRateID,1,0..*,CASCADE,CASCADE,fk_deployment_site_rate
+R088,employee_deployment,SiteShiftID,site_shift,SiteShiftID,0..1,0..*,CASCADE,CASCADE,fk_deployment_siteshift
+R089,employee_information_message,RequestID,employee_information_request,RequestID,1,0..*,RESTRICT,RESTRICT,fk_information_message
+R090,employee_information_request,AccountID,employee_portal_account,AccountID,1,0..*,RESTRICT,RESTRICT,fk_information_account
+R091,employee_information_request,EmployeeID,employee,EmployeeID,1,0..*,RESTRICT,RESTRICT,fk_information_employee
+R092,employee_loan,EmployeeID,employee,EmployeeID,1,0..*,CASCADE,CASCADE,fk_emploan_employee
+R093,employee_loan,LoanTypeID,loan_type,LoanTypeID,1,0..*,CASCADE,CASCADE,fk_emploan_loantype
+R094,employee_notification_read,AccountID,employee_portal_account,AccountID,1,0..*,CASCADE,RESTRICT,fk_employee_notice_account
+R095,employee_portal_account,EmployeeID,employee,EmployeeID,1,0..1,RESTRICT,RESTRICT,fk_portal_employee
+R096,employee_portal_event,AccountID,employee_portal_account,AccountID,1,0..*,RESTRICT,RESTRICT,fk_portal_event_account
+R097,employee_portal_session,AccountID,employee_portal_account,AccountID,1,0..*,CASCADE,RESTRICT,fk_portal_session_account
+R098,employee_position_change,CreatedBy,user,UserID,0..1,0..*,SET NULL,RESTRICT,fk_position_change_actor
+R099,employee_position_change,EmployeeID,employee,EmployeeID,1,0..*,CASCADE,RESTRICT,fk_position_change_employee
+R100,employee_position_change,NewDeploymentID,employee_deployment,DeploymentID,0..1,0..*,SET NULL,RESTRICT,fk_position_change_new_deployment
+R101,employee_position_change,NewAgencyPositionID,agency_position,AgencyPositionID,1,0..*,RESTRICT,RESTRICT,fk_position_change_new_position
+R102,employee_position_change,OldDeploymentID,employee_deployment,DeploymentID,0..1,0..*,SET NULL,RESTRICT,fk_position_change_old_deployment
+R103,employee_position_change,OldAgencyPositionID,agency_position,AgencyPositionID,1,0..*,RESTRICT,RESTRICT,fk_position_change_old_position
+R104,employee_profile,EmployeeID,employee,EmployeeID,1,0..*,CASCADE,CASCADE,fk_employeeprofile_employee
+R105,employee_recurring_deduction,EmployeeID,employee,EmployeeID,1,0..*,RESTRICT,RESTRICT,fk_recurring_deduction_employee
+R106,employee_recurring_deduction,DeductionTypeID,deduction_type,DeductionTypeID,1,0..*,RESTRICT,RESTRICT,fk_recurring_deduction_type
+R107,employee_rehire,CreatedBy,user,UserID,0..1,0..*,SET NULL,RESTRICT,fk_rehire_actor
+R108,employee_rehire,EmployeeID,employee,EmployeeID,1,0..*,RESTRICT,RESTRICT,fk_rehire_employee
+R109,employee_rehire,AgencyPositionID,agency_position,AgencyPositionID,1,0..*,RESTRICT,RESTRICT,fk_rehire_position
+R110,employee_rehire,PreviousAgencyPositionID,agency_position,AgencyPositionID,1,0..*,RESTRICT,RESTRICT,fk_rehire_previous_position
+R111,government,EmployeeID,employee,EmployeeID,1,0..*,CASCADE,CASCADE,fk_government_employee
+R112,holiday,RegionID,region,RegionID,0..1,0..*,SET NULL,CASCADE,fk_holiday_coverage_region
+R113,holiday,CreatedBy,user,UserID,0..1,0..*,SET NULL,CASCADE,fk_holiday_createdby
+R114,insurance,EmployeeID,employee,EmployeeID,1,0..*,CASCADE,CASCADE,fk_insurance_employee
+R115,license,EmployeeID,employee,EmployeeID,1,0..*,CASCADE,CASCADE,fk_license_employee
+R116,loan_type,ClassificationID,deduction_loan_classification,ClassificationID,0..1,0..*,RESTRICT,CASCADE,fk_loan_type_classification
+R117,payroll,DeploymentID,employee_deployment,DeploymentID,1,0..*,CASCADE,CASCADE,fk_payroll_deployment
+R118,payroll,EmployeeID,employee,EmployeeID,1,0..*,CASCADE,CASCADE,fk_payroll_employee
+R119,payroll_adjustment,AppliedBy,user,UserID,0..1,0..*,SET NULL,CASCADE,fk_payroll_adjustment_appliedby
+R120,payroll_adjustment,ApprovedBy,user,UserID,0..1,0..*,SET NULL,CASCADE,fk_payroll_adjustment_approvedby
+R121,payroll_adjustment,CreatedBy,user,UserID,0..1,0..*,SET NULL,CASCADE,fk_payroll_adjustment_createdby
+R122,payroll_adjustment,EmployeeID,employee,EmployeeID,1,0..*,RESTRICT,CASCADE,fk_payroll_adjustment_employee
+R123,payroll_adjustment,TargetPayrollID,payroll,PayrollID,0..1,0..*,SET NULL,CASCADE,fk_payroll_adjustment_payroll
+R124,payroll_adjustment,SourceBatchID,attendance_dtr,BatchID,0..1,0..*,RESTRICT,CASCADE,fk_payroll_adjustment_source
+R125,payroll_adjustment,SubmittedBy,user,UserID,0..1,0..*,SET NULL,CASCADE,fk_payroll_adjustment_submittedby
+R126,payroll_adjustment,TargetBatchID,attendance_dtr,BatchID,1,0..*,RESTRICT,CASCADE,fk_payroll_adjustment_target
+R127,payroll_adjustment,UpdatedBy,user,UserID,0..1,0..*,SET NULL,CASCADE,fk_payroll_adjustment_updatedby
+R128,payroll_adjustment_line,SourceAttendanceID,attendance,AttendanceID,0..1,0..*,RESTRICT,CASCADE,fk_payroll_adjustment_line_attendance
+R129,payroll_adjustment_line,AdjustmentID,payroll_adjustment,AdjustmentID,1,0..*,CASCADE,CASCADE,fk_payroll_adjustment_line_header
+R130,payroll_adjustment_manual_day,EmployeeID,employee,EmployeeID,1,0..*,RESTRICT,CASCADE,fk_adjustment_manual_employee
+R131,payroll_adjustment_manual_day,AdjustmentID,payroll_adjustment,AdjustmentID,1,0..*,CASCADE,CASCADE,fk_adjustment_manual_header
+R132,payroll_adjustment_manual_day,ShiftCodeID,shift_code,ShiftCodeID,0..1,0..*,RESTRICT,CASCADE,fk_adjustment_manual_shift
+R133,payroll_adjustment_manual_day,SourceBatchID,attendance_dtr,BatchID,1,0..*,RESTRICT,CASCADE,fk_adjustment_manual_source
+R134,payroll_deduction,DeductionTypeID,deduction_type,DeductionTypeID,1,0..*,CASCADE,CASCADE,fk_payrolldeduction_deductiontype
+R135,payroll_deduction,PayrollID,payroll,PayrollID,1,0..*,CASCADE,CASCADE,fk_payrolldeduction_payroll
+R136,payroll_deduction_override,BatchID,attendance_dtr,BatchID,1,0..*,RESTRICT,RESTRICT,fk_payroll_deduction_override_batch
+R137,payroll_deduction_override,CreatedBy,user,UserID,1,0..*,RESTRICT,RESTRICT,fk_payroll_deduction_override_creator
+R138,payroll_deduction_override,EmployeeID,employee,EmployeeID,1,0..*,RESTRICT,RESTRICT,fk_payroll_deduction_override_employee
+R139,payroll_deduction_override,RemovedBy,user,UserID,0..1,0..*,RESTRICT,RESTRICT,fk_payroll_deduction_override_remover
+R140,payroll_detail,PayrollID,payroll,PayrollID,1,0..*,CASCADE,CASCADE,fk_payrolldetail_payroll
+R141,payroll_job,RequestedBy,user,UserID,1,0..*,RESTRICT,RESTRICT,fk_payroll_job_actor
+R142,payroll_job,BatchID,attendance_dtr,BatchID,1,0..*,RESTRICT,RESTRICT,fk_payroll_job_batch
+R143,payroll_processing_posting,BatchID,attendance_dtr,BatchID,1,0..*,RESTRICT,RESTRICT,fk_payroll_processing_posting_batch
+R144,payroll_processing_posting,EmployeeID,employee,EmployeeID,1,0..*,RESTRICT,RESTRICT,fk_payroll_processing_posting_employee
+R145,payroll_processing_posting,PayrollID,payroll,PayrollID,1,0..1,RESTRICT,RESTRICT,fk_payroll_processing_posting_payroll
+R146,payroll_processing_review,BatchID,attendance_dtr,BatchID,1,0..1,RESTRICT,RESTRICT,fk_payroll_processing_review_batch
+R147,payroll_rate,AgencyPositionID,agency_position,AgencyPositionID,1,0..*,CASCADE,CASCADE,fk_payrollrate_agencyposition
+R148,payroll_rate,RegionID,region,RegionID,0..1,0..*,SET NULL,CASCADE,fk_payrollrate_region
+R149,payroll_rate_version,PayrollRateID,payroll_rate,PayrollRateID,1,0..*,RESTRICT,RESTRICT,fk_payroll_rate_version_rate
+R150,payroll_region_rate,AgencyID,agency,AgencyID,1,0..*,RESTRICT,RESTRICT,payroll_region_rate_ibfk_1
+R151,payroll_region_rate,RegionID,region,RegionID,0..1,0..*,RESTRICT,RESTRICT,payroll_region_rate_ibfk_2
+R152,payroll_region_rate_version,RegionRateID,payroll_region_rate,RegionRateID,1,0..*,RESTRICT,RESTRICT,payroll_region_rate_version_ibfk_1
+R153,payslip_archive,EmployeeID,employee,EmployeeID,1,0..*,RESTRICT,RESTRICT,fk_archive_employee
+R154,payslip_archive_event,ArchiveID,payslip_archive,ArchiveID,1,0..*,RESTRICT,RESTRICT,fk_archive_event
+R155,payslip_publication,EmployeeID,employee,EmployeeID,1,0..*,RESTRICT,RESTRICT,fk_publication_employee
+R156,payslip_publication_event,PublicationID,payslip_publication,PublicationID,1,0..*,RESTRICT,RESTRICT,fk_publication_event
+R157,payslip_publication_source,PayrollID,payroll,PayrollID,1,0..*,RESTRICT,RESTRICT,fk_publication_payroll
+R158,payslip_publication_source,PublicationID,payslip_publication,PublicationID,1,0..*,CASCADE,RESTRICT,fk_publication_source
+R159,shift_code,AgencyID,agency,AgencyID,1,0..*,CASCADE,CASCADE,fk_shiftcode_agency
+R160,site,SiteAccountID,site_account,SiteAccountID,0..1,0..*,RESTRICT,CASCADE,fk_site_account
+R161,site,ClientID,client,ClientID,1,0..*,CASCADE,CASCADE,fk_site_client
+R162,site,RegionID,region,RegionID,0..1,0..*,SET NULL,CASCADE,fk_site_region
+R163,site_agency,SiteAccountID,site_account,SiteAccountID,0..1,0..*,RESTRICT,CASCADE,fk_site_agency_account
+R164,site_agency,AgencyID,agency,AgencyID,1,0..*,RESTRICT,CASCADE,fk_site_agency_agency
+R165,site_agency,SiteID,site,SiteID,1,0..1,CASCADE,CASCADE,fk_site_agency_site
+R166,site_attendance_field_control,UpdatedBy,user,UserID,0..1,0..*,SET NULL,RESTRICT,fk_attendance_fields_actor
+R167,site_attendance_field_control,SiteID,site,SiteID,1,0..1,CASCADE,RESTRICT,fk_attendance_fields_site
+R168,site_policy,SiteID,site,SiteID,1,0..1,CASCADE,CASCADE,fk_sitepolicy_site
+R169,site_rate,BillingRateID,billing_rate,BillingRateID,1,0..*,CASCADE,CASCADE,fk_site_rate_billing_rate
+R170,site_rate,PayrollRateID,payroll_rate,PayrollRateID,1,0..*,CASCADE,CASCADE,fk_site_rate_payroll_rate
+R171,site_rate,SiteID,site,SiteID,1,0..*,RESTRICT,CASCADE,fk_site_rate_site
+R172,site_shift,ShiftCodeID,shift_code,ShiftCodeID,1,0..*,CASCADE,CASCADE,fk_siteshift_shiftcode
+R173,site_shift,SiteID,site,SiteID,1,0..*,CASCADE,CASCADE,fk_siteshift_site
+R174,site_special_holiday,HolidayID,holiday,HolidayID,1,0..*,CASCADE,CASCADE,fk_site_special_holiday_holiday
+R175,site_special_holiday,SiteID,site,SiteID,1,0..*,CASCADE,CASCADE,fk_site_special_holiday_site
+R176,site_special_holiday_opt_out,HolidayID,holiday,HolidayID,1,0..*,CASCADE,CASCADE,fk_special_holiday_opt_out_holiday
+R177,site_special_holiday_opt_out,SiteID,site,SiteID,1,0..*,CASCADE,CASCADE,fk_special_holiday_opt_out_site
+R178,staff_notification_read,UserID,user,UserID,1,0..*,CASCADE,RESTRICT,fk_staff_notice_user
+R179,thirteenth_month_earning,CreatedBy,user,UserID,1,0..*,RESTRICT,RESTRICT,fk_thirteenth_earning_actor
+R180,thirteenth_month_earning,AgencyID,agency,AgencyID,1,0..*,RESTRICT,RESTRICT,fk_thirteenth_earning_agency
+R181,thirteenth_month_earning,EmployeeID,employee,EmployeeID,1,0..*,RESTRICT,RESTRICT,fk_thirteenth_earning_employee
+R182,thirteenth_month_event,ActorID,user,UserID,1,0..*,RESTRICT,RESTRICT,fk_thirteenth_event_actor
+R183,thirteenth_month_event,ThirteenthMonthID,thirteenth_month_pay,ThirteenthMonthID,1,0..*,RESTRICT,RESTRICT,fk_thirteenth_event_header
+R184,thirteenth_month_pay,CreatedBy,user,UserID,0..1,0..*,SET NULL,CASCADE,fk_13thmonth_createdby
+R185,thirteenth_month_pay,EmployeeID,employee,EmployeeID,1,0..*,CASCADE,CASCADE,fk_13thmonth_employee
+R186,thirteenth_month_release,CreatedBy,user,UserID,1,0..*,RESTRICT,RESTRICT,fk_thirteenth_release_actor
+R187,thirteenth_month_release,ThirteenthMonthID,thirteenth_month_pay,ThirteenthMonthID,1,0..*,RESTRICT,RESTRICT,fk_thirteenth_release_header
+R188,thirteenth_month_review,ReviewedBy,user,UserID,1,0..*,RESTRICT,RESTRICT,fk_thirteenth_review_actor
+R189,thirteenth_month_review,AdjustmentLineID,payroll_adjustment_line,AdjustmentLineID,1,0..1,RESTRICT,RESTRICT,fk_thirteenth_review_adjustment
+R190,training,EmployeeID,employee,EmployeeID,1,0..*,CASCADE,CASCADE,fk_training_employee
+R191,user,DepartmentID,department,DepartmentID,0..1,0..*,SET NULL,CASCADE,fk_user_department
+R192,user_history,UserID,user,UserID,1,0..*,CASCADE,CASCADE,fk_userhistory_user
+R193,user_module_permission,UserID,user,UserID,1,0..*,CASCADE,RESTRICT,fk_user_module_permission_user
