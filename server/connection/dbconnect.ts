@@ -24,6 +24,9 @@ const managed = managePool(mysql.createPool({
   keepAliveInitialDelay: 0,
   multipleStatements: false,
   namedPlaceholders: false,
+  // MariaDB 11 exposes JSON metadata that older servers return as LONGTEXT.
+  // Keep stored snapshots and parameterized JSON round-trips consistent.
+  jsonStrings: true,
   timezone: 'Z'
 }), boundedSetting('DB_ACQUIRE_TIMEOUT_MS', 5000, 100, 30000))
 

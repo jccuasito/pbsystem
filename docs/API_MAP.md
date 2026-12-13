@@ -1,5 +1,12 @@
 # API Map
 
+Database compatibility (2026-12-12): the shared database pool in
+server/connection/dbconnect.ts reads stored JSON as text (jsonStrings: true)
+on both MariaDB 10.4 and 11.4. This preserves snapshot parsing and parameterized
+snapshot reuse in payslip publication/withdrawal and portal reads. Endpoint
+methods, permissions, tables, and response shapes are unchanged; no schema
+migration is required.
+
 ## Employee rehire and employment history (local development)
 
 | Method | Path | Tables used | Caller | Request / response |

@@ -29,6 +29,25 @@ Recorded: 2026-12-04 (Asia/Singapore). Historical context; verify current files.
 
 See `docs/PROJECT_MEMORY.md` for installation, recall, and checkpoint commands.
 
+2026-12-12 deployment checkpoint (supersedes older live-status assumptions):
+User explicitly authorized deploying latest local code and replacing unused live
+data, without Git commit/push. Verified release
+20261212T063358Z-cacbe00b5c11-dc37e2 serves on pmstest.jccuasito.top,
+Node 24.24.0/Linux; commit=null, reviewed uncommitted snapshot. Imported 97 base
+tables plus one view and transferred private files; canonical UTC/text-JSON
+checksums and full hosting temporary-table restore passed. Previous output and
+pre-cutover DB/private backups retained privately on hosting; no offsite copy of
+that backup obtained. Health, paging, seven business read routes and permission
+checks passed. Local/deployment dbconnect.ts now sets jsonStrings=true, with a
+real-DB temporary-table regression; API docs updated and maps regenerated.
+No local business data/schema changed by the compatibility fix; no commit/push.
+Payroll queue/in-process worker and app backup timer enabled; no independent
+cron/always-on worker. Manual Google/portal login, SMTP, financial acceptance,
+hosting load measurement and private credential rotation remain. Deployment
+ledger in the sibling repository has exact release/hash/evidence; private local
+evidence is in .data/deploy-20261212/verified-deployment.json. Never treat earlier
+failed cutover-result.json as the final result; the verified evidence supersedes it.
+
 Setup completed on 2026-12-04: Mnemosyne 4.0.0 / MCP 2.3.0 are installed in
 `.data/mnemosyne/venv`. The actual user's Codex configuration resolves the enabled
 `pbsystem_memory` project server. MCP save, recall across server restarts, test
