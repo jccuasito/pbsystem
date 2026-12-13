@@ -116,11 +116,10 @@ test('ID/query-based delete routes accept JSON objects without bypassing authent
   }
 })
 
-test('actual DTR, BTR and permanent employee delete handlers send valid requests through security middleware', async () => {
+test('actual DTR and permanent employee delete handlers send valid requests through security middleware', async () => {
   const parser = require('@babel/parser'), sfc = require('@vue/compiler-sfc')
   const scenarios = [
     { file: 'app/pages/attendance/daily-time-records/index.vue', name: 'remove', args: [{ BatchID: 11 }], globals: {} },
-    { file: 'app/components/DtrBtrModal.vue', name: 'remove', args: [{ BTRID: 7, Revision: 2, Hours: 8, RelieverEmployeeName: 'Synthetic', AttendanceDate: '2026-12-04' }], globals: { props: { dtr: { BatchID: 11 } }, hours: String, dateLabel: String, saving: { value: false }, notice: { value: '' }, drafts: { value: [{ BTRID: 7 }, { BTRID: 8 }] }, emit() {}, message: e => e.message } },
     { file: 'app/pages/employees/index.vue', name: 'confirmDelete', args: [], globals: { deleting: { value: { EmployeeID: 11 } }, deleteBusy: { value: false }, deleteError: { value: '' }, deleteOpen: { value: true } } },
   ]
   for (const scenario of scenarios) {
@@ -138,10 +137,7 @@ test('actual DTR, BTR and permanent employee delete handlers send valid requests
     assert.equal(scenario.globals.deleteError?.value || '', '', scenario.file)
     assert.equal(requests.length, 1, scenario.file + ' must reach the handler once')
     assert.deepEqual(requests[0].response.body, {})
-    if (scenario.file.includes('DtrBtrModal')) {
-      assert.deepEqual(requests[0].response.query, { btrId: '7', revision: '2' })
-      assert.equal(scenario.globals.drafts.value.length, 1)
-    }
+
   }
 })
 

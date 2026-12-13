@@ -39,6 +39,7 @@ This map shows which source files belong to each Nuxt page route. `docs/API_MAP.
 - Global styles: `assets/css/base.css`, `assets/css/theme.css`, `assets/css/components.css`, `assets/css/auth.css`, `assets/css/dashboard.css`, `assets/css/payroll-processing.css`, `assets/css/interactions.css`
 - Related frontend files:
   - `app/components/DtrAttendanceWorkspace.vue`
+  - `app/components/DtrBtrInlineGrid.vue`
   - `app/components/DtrBtrModal.vue`
   - `app/components/DtrCompactPrintView.vue`
   - `app/components/DtrEmployeeAttendanceDetailsModal.vue`
@@ -57,6 +58,7 @@ This map shows which source files belong to each Nuxt page route. `docs/API_MAP.
   - `shared/utils/dtrActionMenu.ts`
   - `shared/utils/dtrAttendanceStatus.ts`
   - `shared/utils/dtrBtr.ts`
+  - `shared/utils/dtrBtrMatrix.ts`
   - `shared/utils/dtrBtrSheet.ts`
   - `shared/utils/dtrImportReview.ts`
   - `shared/utils/requestError.ts`
@@ -65,7 +67,6 @@ This map shows which source files belong to each Nuxt page route. `docs/API_MAP.
   - `POST /api/attendance/dtr` → `server/api/attendance/dtr/index.post.ts`
   - `DELETE /api/attendance/dtr/[param]` → `server/api/attendance/dtr/[id].delete.ts`
   - `PUT /api/attendance/dtr/[param]` → `server/api/attendance/dtr/[id].put.ts`
-  - `DELETE /api/attendance/dtr/[param]/btr` → `server/api/attendance/dtr/[id]/btr.delete.ts`
   - `GET /api/attendance/dtr/[param]/btr` → `server/api/attendance/dtr/[id]/btr.get.ts`
   - `POST /api/attendance/dtr/[param]/btr` → `server/api/attendance/dtr/[id]/btr.post.ts`
   - `POST /api/attendance/dtr/[param]/compute` → `server/api/attendance/dtr/[id]/compute.post.ts`
@@ -105,6 +106,7 @@ This map shows which source files belong to each Nuxt page route. `docs/API_MAP.
   - `shared/utils/attendanceStatuses.ts`
   - `shared/utils/dtrAttendanceStatus.ts`
   - `shared/utils/dtrBtr.ts`
+  - `shared/utils/dtrBtrMatrix.ts`
   - `shared/utils/dtrImportReview.ts`
   - `shared/utils/holidayCoverage.ts`
   - `shared/utils/payrollPreview.ts`
@@ -290,6 +292,7 @@ This map shows which source files belong to each Nuxt page route. `docs/API_MAP.
   - `app/components/DjaAssistant.vue`
   - `app/components/DjaAssistantMark.vue`
   - `app/components/DtrAttendanceWorkspace.vue`
+  - `app/components/DtrBtrInlineGrid.vue`
   - `app/components/DtrBtrModal.vue`
   - `app/components/DtrCompactPrintView.vue`
   - `app/components/DtrEmployeeAttendanceDetailsModal.vue`
@@ -382,6 +385,7 @@ This map shows which source files belong to each Nuxt page route. `docs/API_MAP.
   - `shared/utils/dtrActionMenu.ts`
   - `shared/utils/dtrAttendanceStatus.ts`
   - `shared/utils/dtrBtr.ts`
+  - `shared/utils/dtrBtrMatrix.ts`
   - `shared/utils/dtrBtrSheet.ts`
   - `shared/utils/dtrImportReview.ts`
   - `shared/utils/employeeStatusExport.ts`
@@ -405,7 +409,6 @@ This map shows which source files belong to each Nuxt page route. `docs/API_MAP.
   - `POST /api/attendance/dtr` → `server/api/attendance/dtr/index.post.ts`
   - `DELETE /api/attendance/dtr/[param]` → `server/api/attendance/dtr/[id].delete.ts`
   - `PUT /api/attendance/dtr/[param]` → `server/api/attendance/dtr/[id].put.ts`
-  - `DELETE /api/attendance/dtr/[param]/btr` → `server/api/attendance/dtr/[id]/btr.delete.ts`
   - `GET /api/attendance/dtr/[param]/btr` → `server/api/attendance/dtr/[id]/btr.get.ts`
   - `POST /api/attendance/dtr/[param]/btr` → `server/api/attendance/dtr/[id]/btr.post.ts`
   - `POST /api/attendance/dtr/[param]/compute` → `server/api/attendance/dtr/[id]/compute.post.ts`
@@ -621,6 +624,7 @@ This map shows which source files belong to each Nuxt page route. `docs/API_MAP.
   - `shared/utils/djaAssistantGuides.ts`
   - `shared/utils/dtrAttendanceStatus.ts`
   - `shared/utils/dtrBtr.ts`
+  - `shared/utils/dtrBtrMatrix.ts`
   - `shared/utils/dtrImportReview.ts`
   - `shared/utils/employeeInformation.ts`
   - `shared/utils/employeePortal.ts`

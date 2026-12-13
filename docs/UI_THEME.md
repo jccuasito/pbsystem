@@ -10,7 +10,7 @@ Payslip sheets and compact DTR print bodies retain their paper palette. Billing 
 
 The Compact DTR paper resets inherited theme tokens and is excluded from the dashboard's generic heading/table/modal color rules. Its text, yellow column headers, green totals and attendance colors must match between themes, on screen and in print. The surrounding toolbar may follow the selected theme. Compact DTR print visibility rules apply only while that paper is present.
 
-The BTR editor follows the theme. `DtrBtrModal.vue` owns paired background/text tokens for sticky column headers, employee totals, footer totals and BTR/REST coverage cells. The dark BTR/REST fills must remain distinct. The theme browser check renders populated DTR and BTR fixtures under the dashboard cascade, compares DTR paper pixels and print colors between themes, and checks BTR headers, totals and the nested cell editor.
+The BTR editor follows the theme. `DtrBtrInlineGrid.vue` owns paired background/text tokens for sticky headers, employee totals, footer totals and the checked BTR cells. Checked cells use a distinct blue fill with readable theme-aware text; REST cells retain the surface color. The fully global dark selector targets `html[data-theme=dark] .inline-btr` so its tokens override the component defaults. The theme browser check renders populated DTR and inline BTR fixtures under the dashboard cascade, compares DTR paper/print colors between themes, and checks the BTR headers, totals, inputs and single-modal editing flow.
 
 Both staff and employee portal tabs inherit the PNG favicon from the app head. Portal-specific titles override only the title text.
 
@@ -23,3 +23,5 @@ node scripts/test-theme-ui.cjs
 ```
 
 Existing `scripts/test-portal-mobile.cjs` covers phone layouts and full payslip PNG export. `scripts/test-billing-ui.cjs` covers invoice printing and billing workflows on desktop and mobile.
+
+BTR attendance badges remain visible on empty cells: green for worked attendance, red for Absent, blue for Day off, purple for leave, amber for saved non-work attendance, and gray for No entry. Both themes use explicit paired text/fill colors; text labels and accessible cell names carry the status independently of color. Non-work cell shading does not hide the checked BTR fill.

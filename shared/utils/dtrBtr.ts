@@ -16,6 +16,15 @@ export type BtrAttendanceDay = {
   AttendanceStatus: string
   HasWork: boolean
 }
+export function btrAttendanceIndicator(day?: BtrAttendanceDay) {
+  if (!day) return { label: 'No entry', tone: 'missing', hasWork: false, description: 'No DTR attendance has been encoded. This does not mean Absent.' }
+  const status = day.AttendanceStatus || 'No status'
+  const labels: Record<string,string> = { 'Rest Day': 'Day off', 'On-Leave': 'On leave', 'Vacation Leave': 'Vacation', 'Half-Day': 'Half-day' }
+  const label = labels[status] || status
+  if (day.HasWork) return { label, tone: 'worked', hasWork: true, description: 'DTR status: '+status+'. Worked attendance is recorded.' }
+  const tone = status==='Absent' ? 'absent' : status==='Rest Day' ? 'off' : ['On-Leave','Vacation Leave','Sick Leave'].includes(status) ? 'leave' : 'no-work'
+  return { label: ['Present','Late','Half-Day','Holiday'].includes(status) ? 'No work' : label, tone, hasWork: false, description: 'DTR status: '+status+'. No worked attendance is recorded. Review before assigning BTR or REST hours.' }
+}
 export function btrAttendanceWarning(employeeId: number, date: string, attendance: BtrAttendanceDay[]): string {
   const day = attendance.find(row => Number(row.EmployeeID) === Number(employeeId) && row.AttendanceDate === date)
   if (day?.HasWork) return ''

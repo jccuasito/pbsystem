@@ -58,7 +58,7 @@ async function fixture() {
           assert.deepEqual(compiled.errors, [])
           styles.push(compiled.code)
         }
-        const autoImports = /Dtr(?:CompactPrintView|BtrModal)\.vue$/.test(args.path) ? "import {ref,computed,onMounted,nextTick} from 'vue';\n" : ''
+        const autoImports = /Dtr(?:CompactPrintView|BtrModal|BtrInlineGrid)\.vue$/.test(args.path) ? "import {ref,computed,watch,onMounted,nextTick} from 'vue';\n" : ''
         return { contents: autoImports + script.content + `;Component.__scopeId='${id}';export default Component`, loader: 'ts', resolveDir: path.dirname(args.path) }
       })
     } }]
@@ -170,23 +170,20 @@ test('theme persists across views; DTR paper stays fixed, BTR adapts, and paysli
     await page.emulateMedia({ media: 'screen' })
 
     await page.evaluate(() => { window.themeTest.toggleTheme(); window.themeTest.scene.value = 'btr' })
-    await page.locator('.btr-grid tbody tr').first().waitFor()
-    for (const selector of ['.btr-dialog', '.btr-grid thead th', '.btr-grid tbody .btr-grid-total', '.btr-grid tfoot th', '.btr-legend-filled', '.btr-legend-rest']) await assertSurface(selector)
-    const coverageColors = await page.locator('.btr-day-portion').evaluateAll(els => els.map(el => getComputedStyle(el).backgroundColor))
-    assert.equal(new Set(coverageColors).size, 2, 'BTR and REST use distinct fills in dark mode')
-    // Both populated and empty cells, plus sticky totals, need readable text.
-    for (const selector of ['.btr-grid thead th', '.btr-grid tbody .btr-grid-total', '.btr-grid tfoot th', '.btr-day-covered strong', '.btr-day-rest strong']) {
-      const color = await page.locator(selector).first().evaluate(el => getComputedStyle(el).color.match(/\d+/g).slice(0, 3).map(Number))
-      assert.ok(Math.min(...color) > 170, `${selector} uses light text in dark mode`)
+    await page.locator('.hours-sheet tbody tr').first().waitFor()
+    for (const selector of ['.btr-dialog', '.hours-sheet thead th', '.hours-sheet tbody .person-total', '.hours-sheet tfoot th', '.hours-sheet .is-btr']) await assertSurface(selector)
+    const coverageColors = await page.locator('.hours-sheet .entry-cell').evaluateAll(els => els.map(el => getComputedStyle(el).backgroundColor))
+    assert.ok(new Set(coverageColors).size >= 2, 'BTR and REST use distinct fills in dark mode')
+    for (const selector of ['.hours-sheet thead th', '.hours-sheet tbody .person-total', '.hours-sheet tfoot th', '.hours-sheet .is-btr>input']) {
+      const color = await page.locator(selector).first().evaluate(el => getComputedStyle(el).color.match(/\d+/g).slice(0,3).map(Number))
+      assert.ok(Math.min(...color)>170, selector+' uses light text in dark mode')
     }
-    await page.locator('.btr-grid-day button').first().click()
-    await page.locator('.btr-cell-dialog[open]').waitFor()
-    await assertSurface('.btr-cell-dialog')
-    await page.getByRole('button', { name: 'Done', exact: true }).click()
+    await page.getByRole('spinbutton',{name:'Hours TEST DAY EMPLOYEE on 2026-09-16',exact:true}).focus()
+    assert.equal(await page.locator('dialog[open]').count(),1,'Inline editing opens no secondary modal')
     await page.evaluate(() => window.themeTest.toggleTheme())
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'light')
-    assert.equal(await page.locator('.btr-grid thead th').first().evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 247, 0)')
-    assert.equal(await page.locator('.btr-grid thead th').first().evaluate(el => getComputedStyle(el).color), 'rgb(16, 24, 32)')
+    assert.equal(await page.locator('.hours-sheet thead th').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 247, 0)')
+    assert.equal(await page.locator('.hours-sheet thead th').first().evaluate(el=>getComputedStyle(el).color),'rgb(19, 33, 45)')
     await page.evaluate(() => { window.themeTest.toggleTheme(); window.themeTest.scene.value = 'portal' })
     await page.locator('.portal-welcome').waitFor()
     await page.setViewportSize({ width: 375, height: 850 })

@@ -4,6 +4,8 @@ import pool from '../connection/dbconnect'
 import { requireSession } from './auth'
 import { resolveBtrEmployee, btrDate, btrHundredths, summarizeBtr } from '../../shared/utils/dtrBtr'
 import type { BtrAttendanceDay, BtrEmployee, BtrEntry } from '../../shared/utils/dtrBtr'
+import { allocateBtrMatrixDay } from '../../shared/utils/dtrBtrMatrix'
+import type { BtrMatrixCell } from '../../shared/utils/dtrBtrMatrix'
 
 type Batch = { BatchID: number; AgencyID: number; PeriodStart: string; PeriodEnd: string; Status: string }
 function id(value: unknown, label: string) {
@@ -28,7 +30,7 @@ function input(body: Record<string, unknown>, batch: Batch, employees: BtrEmploy
   }
   const restEmployee = resolveBtrEmployee(body.ReplacedEmployeeID, employees), btrEmployee = resolveBtrEmployee(body.RelieverEmployeeID, relievers)
   if (!restEmployee) throw createError({ statusCode: 400, statusMessage: 'REST employee ID / Employee No must match an employee enrolled in this DTR.' })
-  if (!btrEmployee) throw createError({ statusCode: 400, statusMessage: 'BTR employee ID / Employee No must match a DTR employee or an active employee of this agency.' })
+  if (!btrEmployee) throw createError({ statusCode: 400, statusMessage: 'BTR employee ID / Employee No must match an employee enrolled in this DTR. Add them to this DTR first.' })
   const replaced = Number(restEmployee.EmployeeID), reliever = Number(btrEmployee.EmployeeID)
   if (replaced === reliever) throw createError({ statusCode: 400, statusMessage: 'The reliever must be a different employee.' })
   const hours = Number(body.Hours)
@@ -53,15 +55,6 @@ async function employeesFor(connection: PoolConnection, batchId: number): Promis
     CONCAT_WS(', ', e.LastName, CONCAT_WS(' ', e.FirstName, e.MiddleName)) AS EmployeeName
     FROM attendance_dtr_employee de INNER JOIN employee e ON e.EmployeeID = de.EmployeeID
     WHERE de.BatchID = ? ORDER BY e.LastName, e.FirstName, e.MiddleName`, [batchId])
-  return rows
-}
-async function relieversFor(connection: PoolConnection, batch: Batch): Promise<BtrEmployee[]> {
-  const [rows] = await connection.execute<any[]>(`SELECT e.EmployeeID, e.EmployeeNumber,
-    CONCAT_WS(', ', e.LastName, CONCAT_WS(' ', e.FirstName, e.MiddleName)) AS EmployeeName
-    FROM employee e LEFT JOIN agency_position ap ON ap.AgencyPositionID = e.AgencyPositionID
-    WHERE (ap.AgencyID = ? AND e.Status = 'Active')
-      OR EXISTS (SELECT 1 FROM attendance_dtr_employee de WHERE de.EmployeeID = e.EmployeeID AND de.BatchID = ?)
-    ORDER BY e.LastName, e.FirstName, e.MiddleName`, [batch.AgencyID, batch.BatchID])
   return rows
 }
 async function attendanceFor(connection: PoolConnection, batchId: number): Promise<BtrAttendanceDay[]> {
@@ -98,7 +91,7 @@ export async function listDtrBtr(event: any) {
   try {
     await connection.beginTransaction()
     const batch = await batchFor(connection, batchId)
-    const employees = await employeesFor(connection, batchId), relievers = await relieversFor(connection, batch)
+    const employees = await employeesFor(connection, batchId), relievers = employees
     const entries = btrIssues(await entriesFor(connection, batchId), employees, batch)
     const attendance = await attendanceFor(connection, batchId)
     await connection.commit()
@@ -113,9 +106,14 @@ export async function saveDtrBtr(event: any) {
     await connection.beginTransaction()
     // Serialize the whole sheet: validation failure rolls back every submitted row.
     const batch = await batchFor(connection, batchId, true); editable(batch)
+    if (Object.hasOwn(body,'SheetDays')) {
+      if (Object.hasOwn(body,'Rows')) throw createError({statusCode:400,statusMessage:'Send either SheetDays or Rows, not both.'})
+      const result=await saveMatrixDays(connection,batch,body.SheetDays,session.sub)
+      await connection.commit();return result
+    }
     const rows = Object.hasOwn(body, 'Rows') ? body.Rows : [body]
     if (!Array.isArray(rows) || !rows.length || rows.length > 1000) throw createError({ statusCode: 400, statusMessage: 'Submit between 1 and 1,000 BTR rows.' })
-    const employees = await employeesFor(connection, batchId), relievers = await relieversFor(connection, batch)
+    const employees = await employeesFor(connection, batchId), relievers = employees
     const savedIds: number[] = []
     for (let index = 0; index < rows.length; index++) {
     const rowBody = rows[index]
@@ -170,6 +168,58 @@ export async function saveDtrBtr(event: any) {
     await connection.commit()
     return { success: true, BTRID: savedIds[0], saved: savedIds.length }
   } catch (error) { await connection.rollback(); throw error } finally { connection.release() }
+}
+async function saveMatrixDays(connection:PoolConnection,batch:Batch,submitted:unknown,actor:number) {
+  if (!Array.isArray(submitted)||!submitted.length||submitted.length>31) throw createError({statusCode:400,statusMessage:'Submit 1–31 edited BTR days at a time.'})
+  const employees=await employeesFor(connection,batch.BatchID),enrolled=new Set(employees.map(row=>Number(row.EmployeeID)))
+  const entries=await entriesFor(connection,batch.BatchID),dates=new Set<string>()
+  const plans:{date:string;old:BtrEntry[];rows:{ReplacedEmployeeID:number;RelieverEmployeeID:number;Hours:number}[]}[]=[]
+  let cellCount=0,expectedCount=0,rowCount=0
+  for (const day of submitted) {
+    if (!day||typeof day!=='object'||Array.isArray(day)) throw createError({statusCode:400,statusMessage:'Invalid BTR sheet day.'})
+    const date=String(day.AttendanceDate||''),parsed=new Date(date+'T00:00:00Z')
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)||Number.isNaN(parsed.getTime())||parsed.toISOString().slice(0,10)!==date||date<batch.PeriodStart||date>batch.PeriodEnd||dates.has(date)) throw createError({statusCode:400,statusMessage:'Choose distinct, valid days within this DTR cutoff.'})
+    dates.add(date)
+    if (!Array.isArray(day.Cells)||!Array.isArray(day.ExpectedEntries)) throw createError({statusCode:400,statusMessage:'Send cells and the saved-entry revisions for each edited day.'})
+    cellCount+=day.Cells.length;expectedCount+=day.ExpectedEntries.length
+    if (cellCount>2000||expectedCount>1000) throw createError({statusCode:400,statusMessage:'Save at most 2,000 populated cells and 1,000 saved entries at a time.'})
+    const old=entries.filter(row=>row.AttendanceDate===date),expected=new Map<number,number>()
+    for (const value of day.ExpectedEntries) {
+      if (!value||typeof value!=='object'||Array.isArray(value)) throw createError({statusCode:400,statusMessage:'Invalid BTR saved-entry revision.'})
+      const key=id(value.BTRID,'BTR ID')
+      if (expected.has(key)) throw createError({statusCode:400,statusMessage:'Repeated saved BTR entry.'})
+      expected.set(key,id(value.Revision,'Revision'))
+    }
+    if (old.length!==expected.size||old.some(row=>expected.get(Number(row.BTRID))!==Number(row.Revision))) throw createError({statusCode:409,statusMessage:'BTR changed on '+date+'. Reopen the sheet before saving your changes.'})
+    const cells:BtrMatrixCell[]=day.Cells.map((value:any)=>{
+      if (!value||typeof value!=='object'||Array.isArray(value)) throw createError({statusCode:400,statusMessage:'Invalid BTR sheet cell.'})
+      const employeeId=id(value.EmployeeID,'Employee ID')
+      if (!enrolled.has(employeeId)) throw createError({statusCode:400,statusMessage:'Every BTR and REST employee must be enrolled in this DTR.'})
+      return {EmployeeID:employeeId,BtrHours:value.BtrHours,RestHours:value.RestHours}
+    })
+    const plan=allocateBtrMatrixDay(cells,old)
+    if (plan.errors.length) throw createError({statusCode:400,statusMessage:date+': '+plan.errors[0]})
+    rowCount+=plan.rows.length
+    if (rowCount>1000) throw createError({statusCode:400,statusMessage:'Save up to 1,000 BTR pair assignments at a time.'})
+    plans.push({date,old,rows:plan.rows})
+  }
+  // Validate every day and revision before the first write. The batch lock also
+  // serializes legacy row saves/removal, preventing partial-day overwrites.
+  let changed=0
+  const key=(row:{ReplacedEmployeeID:number;RelieverEmployeeID:number})=>row.ReplacedEmployeeID+':'+row.RelieverEmployeeID
+  for (const plan of plans) {
+    const wanted=new Map(plan.rows.map(row=>[key(row),row])),previous=new Map(plan.old.map(row=>[key(row),row]))
+    for (const row of plan.old) if (!wanted.has(key(row))) {
+      await connection.execute("UPDATE attendance_dtr_btr SET Status='Inactive', Revision=Revision+1, UpdatedBy=?, UpdatedAt=CURRENT_TIMESTAMP WHERE BatchID=? AND BTRID=?",[actor,batch.BatchID,row.BTRID]);changed++
+    }
+    for (const row of plan.rows) {
+      if (previous.has(key(row))&&btrHundredths(previous.get(key(row))!.Hours)===btrHundredths(row.Hours)) continue
+      await connection.execute(`INSERT INTO attendance_dtr_btr (BatchID,AttendanceDate,ReplacedEmployeeID,RelieverEmployeeID,Hours,CreatedBy)
+        VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE Hours=VALUES(Hours),Status='Active',Revision=Revision+1,UpdatedBy=?,UpdatedAt=CURRENT_TIMESTAMP`,
+      [batch.BatchID,plan.date,row.ReplacedEmployeeID,row.RelieverEmployeeID,row.Hours,actor,actor]);changed++
+    }
+  }
+  return {success:true,saved:rowCount,changed,days:plans.length}
 }
 export async function removeDtrBtr(event: any) {
   const session = requireSession(event), query = getQuery(event)
