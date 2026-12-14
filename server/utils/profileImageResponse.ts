@@ -1,4 +1,5 @@
-import { createError, getRouterParam, setHeader } from 'h3'
+import { createError, getRequestHeader, getRouterParam, setHeader, setResponseStatus } from 'h3'
+import { createHash } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import pool from '../connection/dbconnect'
 import { requireSession } from './auth'
@@ -23,7 +24,14 @@ export async function profileImageResponse(event: any, kind: 'employees' | 'avat
   if (!rows.length) throw createError({ statusCode: 404, statusMessage: 'Image not found.' })
   let bytes: Buffer
   try { bytes = await fs.readFile(file) } catch { throw createError({ statusCode: 404, statusMessage: 'Image not found.' }) }
-  setHeader(event, 'Cache-Control', 'private, no-store')
+  // Revalidate after authorization: private employee images are never public cache entries.
+  setHeader(event, 'Cache-Control', 'private, no-cache')
+  const etag = '"' + createHash('sha256').update(bytes).digest('hex') + '"'
+  setHeader(event, 'ETag', etag)
+  if ((getRequestHeader(event, 'if-none-match') || '').split(',').some(value => value.trim().replace(/^W\//, '') === etag || value.trim() === '*')) {
+    setResponseStatus(event, 304)
+    return ''
+  }
   setHeader(event, 'Content-Type', name!.endsWith('.jpg') ? 'image/jpeg' : name!.endsWith('.png') ? 'image/png' : 'image/webp')
   setHeader(event, 'X-Content-Type-Options', 'nosniff')
   return bytes

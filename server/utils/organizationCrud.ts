@@ -1,4 +1,4 @@
-import { createError, getQuery, getRouterParam, readBody, setHeader } from 'h3'
+import { createError, getQuery, getRequestHeader, getRouterParam, readBody, setHeader, setResponseStatus } from 'h3'
 import pool from '../connection/dbconnect'
 import { requireSession } from './auth'
 import { imageData } from './inputValidation'
@@ -395,7 +395,13 @@ export async function getOrganizationLogo(event: any) {
   if (!row?.LogoData) throw createError({ statusCode: 404, statusMessage: 'Logo not found.' })
 
   setHeader(event, 'Content-Type', row.LogoMimeType || 'application/octet-stream')
-  setHeader(event, 'Cache-Control', 'private, no-store')
+  setHeader(event, 'Cache-Control', 'private, max-age=300, must-revalidate')
+  const etag = '"' + createHash('sha256').update(row.LogoData).digest('hex') + '"'
+  setHeader(event, 'ETag', etag)
+  if ((getRequestHeader(event, 'if-none-match') || '').split(',').some(value => value.trim().replace(/^W\//, '') === etag || value.trim() === '*')) {
+    setResponseStatus(event, 304)
+    return ''
+  }
   return row.LogoData
 }
 

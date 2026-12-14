@@ -17,7 +17,7 @@ const rows=[
   let {descriptor,errors}=sfc.parse(fs.readFileSync(args.path,'utf8'),{filename:args.path});assert.deepEqual(errors,[])
   const id='data-v-'+crypto.createHash('sha1').update(args.path).digest('hex').slice(0,8)
   if(args.path.endsWith('DtrAttendanceWorkspace.vue')){
-   const content=fs.readFileSync(args.path,'utf8').replace('<script setup lang="ts">', '<script setup lang="ts">\nimport {ref,computed,watch,onMounted,nextTick,useId} from \'vue\';').replace('</script>','window.workspaceTest={importResult,importReportOpen,dayOpen,dayForm,importReviewRow,openDay,rows,importFileName,importSheetName};\n</script>')
+   const content=fs.readFileSync(args.path,'utf8').replace('<script setup lang="ts">', '<script setup lang="ts">\nimport {ref,computed,watch,onMounted,onBeforeUnmount,nextTick,useId} from \'vue\';').replace('</script>','window.workspaceTest={importResult,importReportOpen,dayOpen,dayForm,importReviewRow,openDay,rows,importFileName,importSheetName};\n</script>')
    descriptor=sfc.parse(content,{filename:args.path}).descriptor
   }
   const script=sfc.compileScript(descriptor,{id,inlineTemplate:true,genDefaultAs:'Component'})

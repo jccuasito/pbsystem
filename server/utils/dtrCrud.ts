@@ -951,6 +951,7 @@ async function syncAutoWdo(connection: any, batch: any, employeeId: number, supp
 export async function listDtrRecords(event: any) {
   const session = requireSession(event)
   const id = batchId(event)
+  const includeDuties = getQuery(event).includeDuties !== '0'
   const connection = await pool.getConnection()
   try {
     await connection.beginTransaction()
@@ -994,7 +995,7 @@ export async function listDtrRecords(event: any) {
           WHERE scheduled_duty.AttendanceID = at.AttendanceID AND scheduled_shift.ShiftType <> 'Flexible'
         ) THEN 1 ELSE 0 END AS IsStraightDuty
         FROM attendance at LEFT JOIN shift_code sc ON sc.ShiftCodeID = at.ShiftCodeID LEFT JOIN holiday h ON h.HolidayID = at.HolidayID
-        WHERE at.BatchID = ? ORDER BY at.EmployeeID, at.AttendanceDate`, [id]), connection.execute<any[]>(`SELECT at.EmployeeID, e.EmployeeNumber,
+        WHERE at.BatchID = ? ORDER BY at.EmployeeID, at.AttendanceDate`, [id]), includeDuties ? connection.execute<any[]>(`SELECT at.EmployeeID, e.EmployeeNumber,
           CONCAT_WS(', ', e.LastName, CONCAT_WS(' ', e.FirstName, e.MiddleName)) AS EmployeeName, at.AttendanceDate, at.AttendanceStatus,
           CASE WHEN COALESCE(duty_count.DutyCount, 0) <= 1 THEN COALESCE(saved_shift.ShiftCode, duty_shift.ShiftCode) ELSE duty_shift.ShiftCode END AS ShiftCode,
           CASE WHEN COALESCE(duty_count.DutyCount, 0) <= 1 THEN at.TimeIn ELSE duty.TimeIn END AS TimeIn,
@@ -1007,7 +1008,7 @@ export async function listDtrRecords(event: any) {
           LEFT JOIN shift_code duty_shift ON duty_shift.ShiftCodeID = duty.ShiftCodeID
           LEFT JOIN shift_code saved_shift ON saved_shift.ShiftCodeID = at.ShiftCodeID
           WHERE at.BatchID = ? AND (duty.AttendanceDutyID IS NOT NULL OR at.TimeIn IS NOT NULL OR at.TimeOut IS NOT NULL)
-          ORDER BY e.LastName, e.FirstName, e.MiddleName, at.AttendanceDate, duty.SourceRowNumber, at.AttendanceID`, [id]), connection.execute<any[]>(`SELECT ap.AgencyPositionID, p.PositionName, sr.SiteRateID,
+          ORDER BY e.LastName, e.FirstName, e.MiddleName, at.AttendanceDate, duty.SourceRowNumber, at.AttendanceID`, [id]) : Promise.resolve([[]]), connection.execute<any[]>(`SELECT ap.AgencyPositionID, p.PositionName, sr.SiteRateID,
           ${effectiveAmountSql('payroll-rate', 'pr', 'RegularRate', 'DATE(?)')} AS PayrollRegularRate,
           ${effectiveAmountSql('billing-rate', 'br', 'RegularRate', 'DATE(?)')} AS BillingRegularRate, pr.EffectiveDate
           FROM site_rate sr

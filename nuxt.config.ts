@@ -2,9 +2,11 @@
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: false },
+  // Keep development debugging; avoid large production source-map builds on shared hosting.
+  sourcemap: { server: process.env.NODE_ENV !== 'production', client: process.env.NODE_ENV !== 'production' },
   // Register the recorder explicitly: adding a server plugin to an already
   // running dev session must trigger a config reload, not just add its GET UI.
-  nitro: { plugins: ['~~/server/plugins/activity-history.ts'] },
+  nitro: { sourceMap: process.env.NODE_ENV !== 'production', plugins: ['~~/server/plugins/activity-history.ts'] },
   css: [
     '~~/assets/css/base.css',
     '~~/assets/css/theme.css',

@@ -28,17 +28,18 @@ function workspace(shift = philtob, saved = record, sitePolicy = policy, exportR
   const workbooks = []
   const scope = vue.effectScope()
   const context = {
-    Date,
+    Date, AbortController,
     ...vue, onMounted() {}, useId: () => 'test-dialog', defineProps: () => ({ dtr: { BatchID: 11, PeriodStart: '2026-09-01', PeriodEnd: '2026-09-15' } }), defineEmits: () => () => {},
     module: { exports: {} }, require: name => name.endsWith('/requestError') ? require('../shared/utils/requestError.ts') : name.includes('attendanceFieldControls') ? require('../shared/utils/attendanceFieldControls.ts') : name.includes('dtrAttendanceStatus') ? statusModule.exports : name.includes('attendanceStatuses') ? attendanceStatusesModule.exports : name.endsWith('/messages') ? alertModule.exports : name.endsWith('.vue') ? {} : require(name),
     xlsxForTest: { ...require('xlsx'), writeFile: workbook => workbooks.push(workbook) },
     $fetch: async (url, options) => {
       if (options) requests.push({ url, ...options })
+      if (typeof exportResult === 'function') return exportResult(url, options)
       return exportResult || { records: [employee], attendanceRows: [saved], shifts: [shift], policy: sitePolicy }
     },
   }
   vm.createContext(context)
-  scope.run(() => vm.runInContext(transformSync(descriptor.scriptSetup.content.replaceAll("await import('xlsx')", 'xlsxForTest') + '\nmodule.exports = { dayForm, dayOpen, dayTimeConflict, canEditAttendanceField, resetControlledField, editControlledField, shifts, sitePolicy, attendanceRows, relieverElsewhereRows, displayedEntry, elsewhereLabel, totalDays, openDay, saveDay, onHourInput, onMinuteInput, recalculateHoursFromTimes, selectDayShift, statusCellClass, exportDtr, readDtrImportFile, importRows, submitDtrImport, rows, importResult, importReportOpen, reviewImportedDay, importReviewRow, closeDay, closeImportResult, finishImportReview, saving, error };', { loader: 'ts', format: 'cjs' }).code, context))
+  scope.run(() => vm.runInContext(transformSync(descriptor.scriptSetup.content.replaceAll("await import('xlsx')", 'xlsxForTest') + '\nmodule.exports = { dayForm, dayOpen, dayTimeConflict, canEditAttendanceField, resetControlledField, editControlledField, shifts, sitePolicy, attendanceRows, relieverElsewhereRows, displayedEntry, elsewhereLabel, totalDays, openDay, saveDay, onHourInput, onMinuteInput, recalculateHoursFromTimes, selectDayShift, statusCellClass, exportDtr, readDtrImportFile, importRows, submitDtrImport, rows, importResult, importReportOpen, reviewImportedDay, importReviewRow, closeDay, closeImportResult, finishImportReview, saving, error, load, loading, loaded, loadError, summaryValue, wdoDays, shiftTag };', { loader: 'ts', format: 'cjs' }).code, context))
   const state = context.module.exports
   state.shifts.value = [shift]
   state.sitePolicy.value = { ...sitePolicy }
@@ -54,6 +55,43 @@ function backend() {
   return context.module.exports.calculate
 }
 const calculate = backend()
+
+test('DTR loading distinguishes a slow/failed roster from an empty roster and ignores stale responses', async () => {
+  const pending=[]
+  const harness=workspace(philtob,record,policy,()=>new Promise((resolve,reject)=>pending.push({resolve,reject})))
+  try {
+    const first=harness.state.load()
+    assert.equal(harness.state.loading.value,true)
+    assert.equal(harness.state.loaded.value,false)
+    const second=harness.state.load()
+    const payload=id=>({records:[{...employee,EmployeeID:id}],attendanceRows:[{...record,EmployeeID:id}],shifts:[philtob]})
+    pending[1].resolve(payload(87));await second
+    pending[0].resolve(payload(34));await first
+    assert.equal(harness.state.rows.value[0].EmployeeID,87)
+    assert.equal(harness.state.loaded.value,true)
+    const failed=harness.state.load();pending[2].reject(new Error('Connection lost'));await failed
+    assert.ok(harness.state.loadError.value)
+    assert.equal(harness.state.rows.value.length,1,'failed refresh retains the displayed roster')
+    assert.equal(harness.state.loading.value,false)
+    const retry=harness.state.load();pending[3].resolve(payload(87));await retry
+    assert.equal(harness.state.loadError.value,'')
+    assert.equal(harness.requests[0].query.includeDuties,'0')
+  } finally { harness.close() }
+})
+
+test('87-person DTR summaries remain exact after an attendance edit without mixing employees', () => {
+  const harness=workspace()
+  try {
+    const rows=Array.from({length:87},(_,i)=>({...employee,EmployeeID:i+1}))
+    harness.state.rows.value=rows
+    harness.state.attendanceRows.value=rows.flatMap(row=>Array.from({length:15},(_,i)=>({...record,EmployeeID:row.EmployeeID,AttendanceDate:'2026-09-'+String(i+1).padStart(2,'0'),RegularHours:8,OTHours:4,IsWDO:i===14?1:0,ShiftType:'DS'})))
+    for(const row of rows){assert.equal(harness.state.totalDays(row),15);assert.equal(harness.state.summaryValue(row,'RegularHours'),120);assert.equal(harness.state.summaryValue(row,'OTHours'),60);assert.equal(harness.state.wdoDays(row),1);assert.equal(harness.state.shiftTag(row),'DS')}
+    harness.state.openDay(rows[0],'2026-09-01');harness.state.dayForm.value.RegularHours=6
+    assert.equal(harness.state.summaryValue(rows[0],'RegularHours'),118)
+    assert.equal(harness.state.summaryValue(rows[1],'RegularHours'),120)
+    harness.state.closeDay();assert.equal(harness.state.summaryValue(rows[0],'RegularHours'),120)
+  } finally { harness.close() }
+})
 
 test('Excel import keeps employee codes and incomplete biometric rows available for DTR review', async () => {
   const XLSX = require('xlsx'), harness = workspace()
@@ -87,7 +125,7 @@ test('Excel import keeps employee codes and incomplete biometric rows available 
     assert.equal(parsed[3].TimeIn, ''); assert.equal(parsed[3].TimeOut, '')
     assert.equal(parsed[4].DateIn, '2026-09-20'); assert.equal(parsed[4].DateOut, '2026-09-21')
     await harness.state.submitDtrImport()
-    assert.equal(harness.requests.length, 1)
+    assert.equal(harness.requests.filter(request=>request.method==='POST').length, 1)
     assert.equal(harness.requests[0].url, '/api/attendance/dtr/11/records')
     assert.equal(harness.requests[0].body.ImportRows, true)
     assert.deepEqual(JSON.parse(JSON.stringify(harness.requests[0].body.Rows)), JSON.parse(JSON.stringify(parsed)))

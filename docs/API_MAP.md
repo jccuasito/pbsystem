@@ -1048,3 +1048,26 @@ passed (2 optional MySQL integration checks skipped). Production build passed in
 47.1s. Logs: `.data/holiday-location/delete-request-tests.log`,
 `delete-btr-tests.log`, `delete-request-build.log`. Tests used synthetic requests
 and backend fixtures, not destructive calls against user records.
+
+### Response transfer and DTR loading — 2026-12-14
+
+| Method / path | Tables / caller | Behavior |
+| --- | --- | --- |
+| GET `/api/attendance/dtr/:id/records?includeDuties=0` | Existing DTR/employee/deployment/rate/shift/attendance/holiday/policy tables and automatic Draft reconciliation described above. Caller: `DtrAttendanceWorkspace.vue`. | Optional `includeDuties=0` omits the export-only duty query and returns `dutyRows:[]`. Roster, attendance, policies, holidays and summaries are unchanged. Omitted parameter preserves full duty output for Excel export and older callers. No new payroll write or database schema is introduced by this option. |
+| GET `/api/organization/logo?resource=&id=` | Existing agency/client/site logo lookup; existing page callers. | Authorization remains before reading the image. Responses use content SHA-256 ETag, `private, max-age=300, must-revalidate`; matching If-None-Match returns 304 without image bytes. Changed bytes produce a changed ETag. No public/shared cache. |
+| GET `/uploads/employees/:name`, `/uploads/avatars/:name` | Existing employee/user image ownership lookup and private filesystem; existing image callers. | Authorization, current employee permissions, file-name and ownership checks precede conditional handling. Content ETag with `private, no-cache` requires authenticated revalidation; matching content returns 304. Guest/restricted access never receives a conditional success. |
+| Eligible GET `/api/*` JSON | No additional SQL; Nitro `response-compression` plugin. | Gzip negotiation for successful JSON objects/arrays from 2 KiB through 16 MiB, compression level 1, at most four compression tasks and one >8 MiB task per process. Identity fallback for unsupported encoding, busy compressor, errors, streams, binary/downloads or failures. Auth endpoints excluded. Preserves existing no-store and adds Vary: Accept-Encoding. Financial responses are not cached. |
+
+DTR workspace now differentiates loading, failed reads and truly empty rosters,
+retains displayed data after failed refresh, offers Reload attendance, aborts
+reads on close and ignores superseded responses. Cutoff dates and employee
+summaries are computed once per reactive change, preserving attendance preview,
+worked-day/WDO counting and hour totals. Shared server-paged directories bound
+read requests to 30 seconds with retryable errors rather than indefinite loading.
+
+`GET /api/payroll/thirteenth-month` and its existing mutation validation retain
+the same response, permissions, amounts, source hashes, coverage and no-store
+rules. `shared/utils/thirteenthMonth.ts` merges valid source intervals to identify
+coverage gaps rather than scanning every calendar day for every employee. Basic
+adjustments remain excluded from coverage; malformed historical source dates use
+the original daily comparison. No financial classification or rounding changes.

@@ -54,6 +54,22 @@ export function annualSummary(sources: AnnualSource[], start: string, end: strin
   }
   const gaps: { start: string; end: string }[] = []
   if (annualDate(start) && annualDate(end) && start <= end) {
+    // Merge covered intervals once instead of visiting every day for every
+    // employee. Keep the legacy comparison for malformed historical sources.
+    const coverage = sources.filter(row => row.kind !== 'Basic adjustment')
+    if (coverage.every(row => annualDate(row.start) && annualDate(row.end))) {
+      const shiftDate = (value: string, days: number) => { const date = new Date(`${value}T00:00:00Z`); date.setUTCDate(date.getUTCDate() + days); return date.toISOString().slice(0, 10) }
+      const ranges = coverage.map(row => ({ start: row.start < start ? start : row.start, end: row.end > end ? end : row.end }))
+        .filter(row => row.start <= row.end).sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end))
+      let cursor = start
+      for (const range of ranges) {
+        if (range.end < cursor) continue
+        if (range.start > cursor) gaps.push({ start: cursor, end: shiftDate(range.start, -1) })
+        if (range.end >= end) { cursor = ''; break }
+        cursor = shiftDate(range.end, 1)
+      }
+      if (cursor && cursor <= end) gaps.push({ start: cursor, end })
+    } else {
     let gap = ''
     for (let at = new Date(`${start}T00:00:00Z`); at.toISOString().slice(0, 10) <= end; at.setUTCDate(at.getUTCDate() + 1)) {
       const date = at.toISOString().slice(0, 10)
@@ -62,6 +78,7 @@ export function annualSummary(sources: AnnualSource[], start: string, end: strin
       if (covered && gap) { const previous = new Date(at); previous.setUTCDate(previous.getUTCDate() - 1); gaps.push({ start: gap, end: previous.toISOString().slice(0, 10) }); gap = '' }
     }
     if (gap) gaps.push({ start: gap, end })
+    }
   } else issues.push('Select valid coverage dates.')
   const earnedCents = Math.round(cents / 12)
   if (cents < 0) issues.push('Annual basic earnings are negative; review the corrections before approval.')

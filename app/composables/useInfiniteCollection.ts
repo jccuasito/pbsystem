@@ -29,6 +29,7 @@ export function useInfiniteCollection<T, R extends Result<T>>(options: {
     if (reset) { items.value = []; pagination.value = { page: 0, pages: 1, total: 0 } }
     if (!active) return
     const request = new AbortController()
+    const timeout = setTimeout(() => request.abort(new DOMException('Loading timed out. Please try again.', 'TimeoutError')), 30000)
     controller = request
     loading.value = !append; loadingMore.value = append; error.value = ''; moreError.value = ''
     const query = { ...appliedQuery }
@@ -49,10 +50,11 @@ export function useInfiniteCollection<T, R extends Result<T>>(options: {
       pagination.value = result.pagination
       options.onLoaded?.(result)
     } catch (cause) {
-      if (current !== owner || request.signal.aborted) return
+      if (current !== owner || request.signal.aborted && request.signal.reason?.name !== 'TimeoutError') return
       if (append) moreError.value = requestErrorMessage(cause, 'Unable to load more records. Please try again.')
       else error.value = requestErrorMessage(cause, 'Unable to load records. Please try again.')
     } finally {
+      clearTimeout(timeout)
       if (current === owner) { loading.value = false; loadingMore.value = false; controller = undefined }
     }
   }

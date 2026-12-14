@@ -250,7 +250,7 @@ test('verified new Google staff receives an Active Viewer session; existing inac
 test('private profile images reject guests, restricted staff and traversal before reading files', async () => {
   let actor = null, viewed = false, queried = false
   const images = load('server/utils/profileImageResponse.ts', {
-    h3: { ...h3, getRouterParam: event => event.name, setHeader: () => {} },
+    h3: { ...h3, getRouterParam: event => event.name, getRequestHeader: () => undefined, setHeader: () => {} },
     './auth': { requireSession: () => { if (!actor) throw h3.createError({ statusCode: 401 }); return { sub: actor.UserID } } },
     './settingsAccess': { currentActor: async () => actor, accessForUser: async () => ({ employees: { canView: false } }) },
     '../connection/dbconnect': { execute: async () => { queried = true; return [[{ EmployeeID: 1 }]] } },
